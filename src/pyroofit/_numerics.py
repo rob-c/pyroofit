@@ -50,14 +50,16 @@ def brent_root_finder(
 ) -> tuple[bool, float]:
     """``BrentRootFinder::Solve`` over :func:`pyquaf.rootfinder.root_by_scan`."""
     found = root_by_scan(fn, low, high, npx, max_iter, abs_tol, rel_tol)
-    if found.found:
+    if found.ok:
         return True, float(found.root)
-    if found.reason == "no_bracket":
-        where = "Info in <ROOT::Math::BrentMethods::MinimStep>: "
-        sys.stderr.write(
-            f"{where}Grid search failed to find a root in the  interval \n{where}xmin = "
-            f"{found.xmin:.6g} xmax = {found.xmax:.6g} npts = {npx}\n"
-        )
+    missing = found.missing
+    if missing is not None and missing.where in ("grid", "interval"):
+        if missing.where == "grid":
+            where = "Info in <ROOT::Math::BrentMethods::MinimStep>: "
+            sys.stderr.write(
+                f"{where}Grid search failed to find a root in the  interval \n{where}xmin = "
+                f"{missing.low:.6g} xmax = {missing.high:.6g} npts = {missing.npx}\n"
+            )
         sys.stderr.write(
             "Error in <ROOT::Math::BrentRootFinder>: Interval does not contain a root\n"
         )

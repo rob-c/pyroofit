@@ -59,17 +59,17 @@ def use_plugin_hooks(lookup_fn: Any = None, require_fn: Any = None) -> None:
         _REQUIRE = require_fn
 
 
-def lookup(point: str) -> Any:
+def lookup(point: str, *args: Any, **kwargs: Any) -> Any:
     """Look up an optional provider for ``point``."""
     if _LOOKUP is not None:
-        return _LOOKUP(point)
+        return _LOOKUP(point, *args, **kwargs)
     return _default_provider(point)
 
 
-def require(point: str) -> Any:
+def require(point: str, *args: Any, **kwargs: Any) -> Any:
     """Require a provider for ``point``."""
     if _REQUIRE is not None:
-        return _REQUIRE(point)
+        return _REQUIRE(point, *args, **kwargs)
     found = _default_provider(point)
     if found is not None:
         return found

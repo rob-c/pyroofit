@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyroofit"
-version = "1.0.1"
+version = "1.0.2"
 description = "Pure-Python statistical modelling, composite PDFs, workspaces (HS3), RooStats hypothesis testing, and HistFactory template models"
 readme = "README.md"
 requires-python = ">=3.10"
