@@ -17,9 +17,10 @@ import math
 from typing import Any
 
 import numpy as np
-from pyhist.hist import RooHist
 
 from pyroofit._special import beta_quantile, regularized_beta
+
+from .hist import RooHist
 
 __all__ = ["binomial_interval", "from_efficiency"]
 

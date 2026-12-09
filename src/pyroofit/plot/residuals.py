@@ -19,9 +19,8 @@ __all__ = ["chi_square", "residuals"]
 
 def _pair(frame: Any, curvename: Any, histname: Any) -> tuple[Any, Any]:
     """The curve and the data compared: those named, or the last drawn of each."""
-    from pyhist.hist import RooHist
-
     from .curve import RooCurve
+    from .hist import RooHist
 
     return frame.findObject(curvename, RooCurve), frame.findObject(histname, RooHist)
 
@@ -62,7 +61,7 @@ def _same_curves(frame: Any, curvename: Any) -> list[Any]:
 
 def residuals(frame: Any, histname: Any, curvename: Any, normalize: bool, useAverage: bool) -> Any:
     """``RooPlot::residHist``: each point less the curve - in its errors, for a pull."""
-    from pyhist.hist import RooHist
+    from .hist import RooHist
 
     curves = _same_curves(frame, curvename)
     _, hist = _pair(frame, None, histname)

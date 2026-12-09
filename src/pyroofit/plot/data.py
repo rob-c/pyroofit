@@ -12,13 +12,13 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
-from pyhist.hist import AUTO, POISSON, SUMW2, from_counts
 
 from ..binning import RooAbsBinning
 from ..cmdargs import Commands, commands
 from ..messages import INFO, log
 from ..printing import g
 from .curves import style
+from .hist import AUTO, POISSON, SUMW2, from_counts
 
 __all__ = ["plot_data"]
 
@@ -131,7 +131,7 @@ def plot_data(data: Any, frame: Any, args: tuple[Any, ...], kwargs: dict[str, An
 def _plot_efficiency(data: Any, frame: Any, options: Commands, edges: Any) -> Any:
     """``plotEffOn``: each bin's events in the category's state of index 1, of those in it
     and in the state of index 0."""
-    from pyroofit._special import from_efficiency
+    from .efficiency import from_efficiency
 
     cat, var = options.get("Efficiency"), frame.getPlotVar()
     keep = data.mask(options.get("Cut"), options.get("CutRange"))

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyroofit.hooks import Graph
+from .graph import Graph
 
 
 def state(obj: Any) -> dict[str, Any]:
