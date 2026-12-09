@@ -1,0 +1,66 @@
+"""1-D minimisation, root-finding, and adaptive quadrature over ``pyquaf``."""
+
+from __future__ import annotations
+
+import sys
+from collections.abc import Callable
+
+from pyquaf.kronrod import DBL_MIN
+from pyquaf.minimize1d import BrentMinimizer
+from pyquaf.qags import qags
+from pyquaf.rootfinder import root_by_scan
+from pyquaf.roots import brent_root
+
+__all__ = ["DBL_MIN", "BrentMinimizer1D", "brent_root", "brent_root_finder", "qags"]
+
+
+class BrentMinimizer1D:
+    """``ROOT::Math::BrentMinimizer1D`` over :class:`pyquaf.minimize1d.BrentMinimizer`."""
+
+    def __init__(self) -> None:
+        self._inner = BrentMinimizer()
+
+    def SetFunction(self, f: Callable[[float], float], xlow: float, xup: float) -> None:
+        self._inner.set_function(f, xlow, xup)
+
+    def SetNpx(self, npx: int) -> None:
+        self._inner.set_npx(int(npx))
+
+    def Minimize(self, maxIter: int, absTol: float = 1e-8, relTol: float = 1e-10) -> bool:
+        return bool(self._inner.minimize(maxIter, absTol, relTol))
+
+    def XMinimum(self) -> float:
+        return float(self._inner.x_minimum())
+
+    def FValMinimum(self) -> float:
+        return float(self._inner.f_value_minimum())
+
+    def Status(self) -> int:
+        return int(self._inner.status())
+
+
+def brent_root_finder(
+    fn: Callable[[float], float],
+    low: float,
+    high: float,
+    npx: int = 100,
+    max_iter: int = 100,
+    abs_tol: float = 1e-8,
+    rel_tol: float = 1e-10,
+) -> tuple[bool, float]:
+    """``BrentRootFinder::Solve`` over :func:`pyquaf.rootfinder.root_by_scan`."""
+    found = root_by_scan(fn, low, high, npx, max_iter, abs_tol, rel_tol)
+    if found.found:
+        return True, float(found.root)
+    if found.reason == "no_bracket":
+        where = "Info in <ROOT::Math::BrentMethods::MinimStep>: "
+        sys.stderr.write(
+            f"{where}Grid search failed to find a root in the  interval \n{where}xmin = "
+            f"{found.xmin:.6g} xmax = {found.xmax:.6g} npts = {npx}\n"
+        )
+        sys.stderr.write(
+            "Error in <ROOT::Math::BrentRootFinder>: Interval does not contain a root\n"
+        )
+        return False, 0.0
+    sys.stderr.write("Error in <ROOT::Math::BrentRootFinder::Solve>: Search didn't converge\n")
+    return False, float(found.root)
