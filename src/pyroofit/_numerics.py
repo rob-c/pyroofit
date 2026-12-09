@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from typing import Any
 
 from pyquaf.kronrod import DBL_MIN
 from pyquaf.minimize1d import BrentMinimizer
@@ -11,7 +12,22 @@ from pyquaf.qags import qags
 from pyquaf.rootfinder import root_by_scan
 from pyquaf.roots import brent_root
 
-__all__ = ["DBL_MIN", "BrentMinimizer1D", "brent_root", "brent_root_finder", "qags"]
+__all__ = [
+    "DBL_MIN",
+    "BrentMinimizer1D",
+    "brent_root",
+    "brent_root_finder",
+    "qags",
+    "use_rootfinder_module",
+]
+
+_ROOTFINDER_MOD: Any = None
+
+
+def use_rootfinder_module(module: Any) -> None:
+    """Install host rootfinder module so host monkeypatches apply seamlessly."""
+    global _ROOTFINDER_MOD
+    _ROOTFINDER_MOD = module
 
 
 class BrentMinimizer1D:
@@ -49,6 +65,9 @@ def brent_root_finder(
     rel_tol: float = 1e-10,
 ) -> tuple[bool, float]:
     """``BrentRootFinder::Solve`` over :func:`pyquaf.rootfinder.root_by_scan`."""
+    if _ROOTFINDER_MOD is not None:
+        ok, root = _ROOTFINDER_MOD.brent_root_finder(fn, low, high, npx, max_iter, abs_tol, rel_tol)
+        return bool(ok), float(root)
     found = root_by_scan(fn, low, high, npx, max_iter, abs_tol, rel_tol)
     if found.ok:
         return True, float(found.root)

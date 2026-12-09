@@ -43,7 +43,9 @@ def _from_macro() -> bool:
     """Whether the call came from a translated macro - its module ``__cint__`` - rather than
     from Python."""
     frame = sys._getframe(1)
-    while frame is not None and str(frame.f_globals.get("__name__", "")).startswith("xrdroot"):
+    while frame is not None and str(frame.f_globals.get("__name__", "")).startswith(
+        ("pyroofit", "xrdroot")
+    ):
         frame = frame.f_back  # type: ignore[assignment]
     return frame is not None and frame.f_globals.get("__name__") == "__cint__"
 

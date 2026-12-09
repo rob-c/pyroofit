@@ -131,9 +131,11 @@ def use_module_loader(loader: Any) -> None:
     _MODULE_LOADER = loader
 
 
-def load_module(name: str, extra: str = "", why: str = "") -> Any:
+def load_module(name: str, *args: Any, **kwargs: Any) -> Any:
     if _MODULE_LOADER is not None:
-        return _MODULE_LOADER(name, extra, why)
+        return _MODULE_LOADER(name, *args, **kwargs)
+    if name == "pd":
+        name = "pandas"
     return importlib.import_module(name)
 
 

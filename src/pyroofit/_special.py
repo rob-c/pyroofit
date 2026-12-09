@@ -20,8 +20,8 @@ from pymaths.rootmath import (
     chisquared_pdf,
     gamma_cdf,
     gamma_pdf,
-    landau_pdf,
 )
+from pymaths.shapes import landau_pdf
 
 __all__ = [
     "beta_quantile",
