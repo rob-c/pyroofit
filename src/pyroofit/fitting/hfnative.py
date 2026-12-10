@@ -12,6 +12,8 @@ import numpy as np
 
 #: Native Python methods live below this package, including the fitting helpers.
 _PACKAGE = str(Path(__file__).parents[2]) + "/"
+#: Registered native package roots allowed alongside ``pyroofit`` (e.g. ``pyhist``, ``xrdroot``).
+_PACKAGES: tuple[str, ...] = (_PACKAGE,)
 #: Class dictionaries are checked by identity; user-defined equality is never invoked.
 _CLASSES: dict[type[Any], dict[str, Any]] = {}
 #: Repeated nodes share class checks only within one synchronous planning pass.
@@ -27,11 +29,22 @@ _METADATA = (str, int, float, bool, tuple, list, dict, set, frozenset, type(None
              types.GetSetDescriptorType, types.MemberDescriptorType)
 
 
+def allow_package(root: str | Path) -> None:
+    """Register an additional native package directory root for callback-free verification."""
+    global _PACKAGES
+    entries = list(_PACKAGES)
+    for candidate in (str(Path(root)), str(Path(root).resolve())):
+        prefix = candidate.rstrip("/") + "/"
+        if prefix not in entries:
+            entries.append(prefix)
+    _PACKAGES = tuple(entries)
+
+
 def _function(value: Any) -> bool:
     if isinstance(value, (classmethod, staticmethod)):
         return _function(value.__func__)
     if type(value) is types.FunctionType:
-        return value.__code__.co_filename.startswith(_PACKAGE)
+        return value.__code__.co_filename.startswith(_PACKAGES)
     return type(value) in _BUILTIN_METHODS
 
 
