@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyroofit"
-version = "2.0.0"
+version = "2.0.1"
 description = "Pure-Python statistical modelling, composite PDFs, workspaces (HS3), RooStats hypothesis testing, and HistFactory template models"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,7 +21,7 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=1.22",
-    "pyformula @ git+https://github.com/rob-c/pyformula@v1.0.0",
+    "pyformula @ git+https://github.com/rob-c/pyformula@v1.1.0",
     "pyhist @ git+https://github.com/rob-c/pyhist@v2.0.0",
     "pymaths @ git+https://github.com/rob-c/pymaths@v2.0.0",
     "pyminuit @ git+https://github.com/rob-c/pyminuit@v2.0.0",
@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-root = ["pyrootfile @ git+https://github.com/rob-c/pyrootfile@v1.0.3"]
+root = ["pyrootfile @ git+https://github.com/rob-c/pyrootfile@v2.0.0"]
 test = ["pytest>=7"]
 
 [project.urls]
