@@ -17,11 +17,19 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
-from pycppstd.cells import store
 
 from pyroofit.hooks import graph_base
 
 from .points import GraphAccess
+
+
+def store(target: Any, value: Any) -> None:
+    if target is None:
+        return
+    if hasattr(target, "value"):
+        target.value = value
+        return
+    target[0] = value
 
 Graph: Any = graph_base()
 

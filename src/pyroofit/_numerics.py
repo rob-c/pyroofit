@@ -1,4 +1,4 @@
-"""1-D minimisation, root-finding, and adaptive quadrature over ``pyquaf``."""
+"""1-D minimisation, root-finding, and adaptive quadrature over ``pymaths.quad``."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from pyquaf.kronrod import DBL_MIN
-from pyquaf.minimize1d import BrentMinimizer
-from pyquaf.qags import qags
-from pyquaf.rootfinder import root_by_scan
-from pyquaf.roots import brent_root
+from pymaths.quad.kronrod import DBL_MIN
+from pymaths.quad.minimize1d import BrentMinimizer
+from pymaths.quad.qags import qags
+from pymaths.quad.rootfinder import root_by_scan
+from pymaths.quad.roots import brent_root
 
 __all__ = [
     "DBL_MIN",
@@ -31,7 +31,7 @@ def use_rootfinder_module(module: Any) -> None:
 
 
 class BrentMinimizer1D:
-    """``ROOT::Math::BrentMinimizer1D`` over :class:`pyquaf.minimize1d.BrentMinimizer`."""
+    """``ROOT::Math::BrentMinimizer1D`` over :class:`pymaths.quad.minimize1d.BrentMinimizer`."""
 
     def __init__(self) -> None:
         self._inner = BrentMinimizer()
@@ -64,7 +64,7 @@ def brent_root_finder(
     abs_tol: float = 1e-8,
     rel_tol: float = 1e-10,
 ) -> tuple[bool, float]:
-    """``BrentRootFinder::Solve`` over :func:`pyquaf.rootfinder.root_by_scan`."""
+    """``BrentRootFinder::Solve`` over :func:`pymaths.quad.rootfinder.root_by_scan`."""
     if _ROOTFINDER_MOD is not None:
         ok, root = _ROOTFINDER_MOD.brent_root_finder(fn, low, high, npx, max_iter, abs_tol, rel_tol)
         return bool(ok), float(root)

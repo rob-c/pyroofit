@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
-from pycppstd.contraction import fmuladd
 from pymaths import (
     beta_quantile,
     chisquare_quantile,
@@ -15,6 +14,7 @@ from pymaths import (
     prob,
     regularized_beta,
 )
+from pymaths.contraction import fmuladd
 from pymaths.rootmath import (
     chisquared_cdf,
     chisquared_pdf,

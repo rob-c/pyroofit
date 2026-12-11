@@ -9,7 +9,12 @@ so a file ROOT wrote cannot be read by its own account alone.
 
 from __future__ import annotations
 
-from pyrootfile.streamers import Member
+from typing import Any
+
+try:
+    from pyrootfile.streamers import Member
+except ImportError:  # optional [root] extra
+    Member: Any = None
 
 __all__ = ["CHECKSUMS", "LAYOUTS", "described", "full", "kind_type"]
 

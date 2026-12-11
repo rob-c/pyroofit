@@ -54,3 +54,27 @@ def format_error(message: str) -> Exception:
 def unsupported_error(message: str) -> Exception:
     """Construct the active unsupported-feature exception with ``message``."""
     return _UNSUPPORTED_ERROR(message)
+
+
+_CPP_INVALID_ARG: type[Exception] = ValueError
+_CPP_RUNTIME_ERR: type[Exception] = RuntimeError
+
+
+def use_cpp_error_types(
+    invalid_argument: type[Exception] | None = None,
+    runtime_error: type[Exception] | None = None,
+) -> None:
+    """Install host C++ exception classes (e.g. from ``pycxx.std.objects``)."""
+    global _CPP_INVALID_ARG, _CPP_RUNTIME_ERR
+    if invalid_argument is not None:
+        _CPP_INVALID_ARG = invalid_argument
+    if runtime_error is not None:
+        _CPP_RUNTIME_ERR = runtime_error
+
+
+def cpp_invalid_argument(message: str) -> Exception:
+    return _CPP_INVALID_ARG(message)
+
+
+def cpp_runtime_error(message: str) -> Exception:
+    return _CPP_RUNTIME_ERR(message)

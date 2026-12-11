@@ -7,8 +7,12 @@ from threading import RLock
 from typing import Any
 from weakref import WeakKeyDictionary
 
-from pyrootfile.buffer import Buffer
-from pyrootfile.container import Key
+try:
+    from pyrootfile.buffer import Buffer
+    from pyrootfile.container import Key
+except ImportError:  # optional [root] extra
+    Buffer: Any = None
+    Key: Any = None
 
 from pyroofit import errors as _errors
 

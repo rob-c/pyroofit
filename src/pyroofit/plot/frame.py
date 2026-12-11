@@ -16,8 +16,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from pycppstd.objects import CppRuntimeError
 from pyhist.hist import Histogram
+
+from pyroofit import errors as _errors
 
 from ..cmdargs import commands
 from ..messages import ERROR, INFO, log
@@ -82,7 +83,7 @@ def _finite_limits(var: Any) -> None:
         f"{var.GetName()}"
     )
     log(None, ERROR, "InputArguments", said)
-    raise CppRuntimeError(said)
+    raise _errors.cpp_runtime_error(said)
 
 
 class RooPlot(RooPrintable):

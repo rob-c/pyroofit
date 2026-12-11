@@ -13,8 +13,8 @@ import sys
 from typing import Any
 
 import numpy as np
-from pycppstd.objects import CppInvalidArgument
 
+from . import errors as _errors
 from .binning import RooAbsBinning, RooParamBinning, RooRangeBinning, RooUniformBinning
 from .messages import INFO, WARNING, log
 from .printing import g, kClassName, kExtras, kName, kValue
@@ -57,7 +57,7 @@ def _slightly_outside(one: Any, value: float, clipped: float, low: float, high: 
         "clipping the value to the range, call `RooRealVar::enableSilentClipping()`."
     )
     if abs(clipped - value) > sys.float_info.epsilon:
-        raise CppInvalidArgument(
+        raise _errors.cpp_invalid_argument(
             where + "\nTo restore the dangerous old behavior of silently clipping the value "
             "to the range, call `RooRealVar::enableSilentClipping()`."
         )

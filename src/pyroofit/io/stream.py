@@ -17,7 +17,10 @@ import struct
 from collections.abc import Callable
 from typing import Any
 
-from pyrootfile.buffer import Buffer
+try:
+    from pyrootfile.buffer import Buffer
+except ImportError:  # optional [root] extra
+    Buffer: Any = None
 
 from pyroofit import errors as _errors
 

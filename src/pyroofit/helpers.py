@@ -75,7 +75,21 @@ class HijackMessageStream(_Guard):
     than printed."""
 
     def __init__(self, level: Any, topics: Any, objectName: Any = None) -> None:
-        from pycppstd.streams import ostringstream
+        try:
+            from pycxx.std.streams import ostringstream
+        except ImportError:
+            import io
+
+            class ostringstream:  # type: ignore[no-redef]
+                def __init__(self) -> None:
+                    self._buf = io.StringIO()
+
+                def __lshift__(self, item: Any) -> ostringstream:
+                    self._buf.write(str(item))
+                    return self
+
+                def str(self) -> str:
+                    return self._buf.getvalue()
 
         super().__init__()
         held = service()

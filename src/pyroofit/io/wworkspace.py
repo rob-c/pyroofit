@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyrootfile.buffer import Buffer
-from pyrootfile.container import Key
+try:
+    from pyrootfile.buffer import Buffer
+    from pyrootfile.container import Key
+except ImportError:  # optional [root] extra
+    Buffer: Any = None
+    Key: Any = None
 
 from pyroofit import errors as _errors
 

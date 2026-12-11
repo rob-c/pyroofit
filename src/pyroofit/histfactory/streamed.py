@@ -19,8 +19,16 @@ import struct
 from typing import Any
 
 from pyhist.hist import Histogram
-from pyrootfile.buffer import CLASS_MASK, MAP_OFFSET, NEW_CLASS_TAG
-from pyrootfile.winfo import INFOS, Element
+
+try:
+    from pyrootfile.buffer import CLASS_MASK, MAP_OFFSET, NEW_CLASS_TAG
+    from pyrootfile.winfo import INFOS, Element
+except ImportError:  # optional [root] extra
+    CLASS_MASK: Any = None
+    MAP_OFFSET: Any = None
+    NEW_CLASS_TAG: Any = None
+    INFOS: Any = None
+    Element: Any = None
 
 from pyroofit.hooks import WBuffer, info_entry, object_payload
 

@@ -59,9 +59,14 @@ def _non_commands(args: tuple[Any, ...]) -> list[Any]:
 
 def _map_among(given: list[Any]) -> Any:
     """The map of histograms by state among the plain arguments, if there is one."""
-    from pycppstd.containers import _Map, _MultiMap
-
-    return next((one for one in given if isinstance(one, (dict, _Map, _MultiMap))), None)
+    return next(
+        (
+            one
+            for one in given
+            if isinstance(one, dict) or (hasattr(one, "items") and hasattr(one, "keys"))
+        ),
+        None,
+    )
 
 
 def _map_import(hmap: Any, given: list[Any], kwargs: dict[str, Any]) -> tuple[Any, ...]:
@@ -135,7 +140,6 @@ def _validated_set(
     the index category lacks, a histogram whose axes differ from the first, and a
     histogram of the wrong dimension are refused with ROOT's own sentences.
     """
-    from pycppstd.objects import CppInvalidArgument
 
     if any(isinstance(one, RooAbsData) for one in hmap.values()):
         raise _errors.unsupported_error(
@@ -143,8 +147,8 @@ def _validated_set(
             "not here yet; import one histogram per state, or add each state's data "
             "histogram with add() into a slice built per state."
         )
-    _checked_labels(name, index, hmap, CppInvalidArgument)
-    return _checked_histograms(name, chosen, hmap, CppInvalidArgument)
+    _checked_labels(name, index, hmap, _errors.cpp_invalid_argument)
+    return _checked_histograms(name, chosen, hmap, _errors.cpp_invalid_argument)
 
 
 def _checked_labels(name: Any, index: Any, hmap: dict[str, Any], error: Any) -> None:

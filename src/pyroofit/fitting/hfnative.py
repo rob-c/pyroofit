@@ -72,7 +72,10 @@ def _same_class(kind: type[Any], expected: dict[str, Any]) -> bool:
 def _class(kind: type[Any]) -> bool:
     module = kind.__module__
     if type(module) is not str or not (
-        module == "builtins" or module.startswith(("pyroofit.", "pyhist.", "xrdroot."))
+        module == "builtins"
+        or module.startswith(
+            ("pyroofit.", "pyhist.", "pymaths.", "pyminuit.", "pycxx.", "xrdroot.")
+        )
     ):
         return False
     expected = _CLASSES.get(kind)
