@@ -79,6 +79,10 @@ class RooAbsPdf(RooAbsReal):
     def selfNormalized(self) -> bool:
         return False
 
+    def divided_in_fit(self) -> bool:
+        """Whether a fit divides this by its integral: what normalises itself it takes as it is."""
+        return not self.selfNormalized()
+
     def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
         """The formula divided by its integral over ``nset``, in ``rng`` or the norm range."""
         raw = self.compute(ctx)
@@ -223,7 +227,7 @@ class RooAbsPdf(RooAbsReal):
         """``RooNormalizedPdf``'s name: ``g_over_g_Int[x]``, or ``g_over_g_Int[x|left,right]``."""
         from .integration import integral_name
 
-        if self.selfNormalized():
+        if not self.divided_in_fit():
             return self._name
         names = frozenset(one.GetName() for one in as_list(observables)) & self.dependents()
         return f"{self._name}_over_{integral_name(self, names, rng)}"
