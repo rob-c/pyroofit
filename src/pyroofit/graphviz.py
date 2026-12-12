@@ -3,7 +3,7 @@
 ``RooAbsArg::graphVizTree("model.dot")`` writes ``digraph "model"{``, then
 each node once - in the order ``treeNodeServerList`` walks them, the node
 before what it is made of - as ``"name" [ color=..., label="..."];``, red
-for a function, blue for a variable, the label its class, its name (or
+for a function or a constant, blue for a variable, the label its class, its name (or
 title) and a real-valued node's value, each on a line of its own; then an
 edge ``"client" -> "server";`` for every node and each of its servers, and
 ``}``. ROOT keeps the edges in a set ordered by the objects' addresses, an
@@ -47,7 +47,8 @@ def graphviz(top: Any, delimiter: str = "\n", use_title: bool = False) -> str:
     nodes = _nodes(top)
     lines = [f'digraph "{top.GetName()}"{{']
     for node in nodes:
-        colour = "blue" if node.isFundamental() else "red"
+        constant = node.InheritsFrom("RooConstVar")  # which ROOT counts as a function
+        colour = "blue" if node.isFundamental() and not constant else "red"
         lines.append(
             f'"{node.GetName()}" [ color={colour}, label="{_label(node, delimiter, use_title)}"];'
         )

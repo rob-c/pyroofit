@@ -120,27 +120,40 @@ class RooWorkspace(RooPrintable):
         from .editing import rename_all
 
         suffix = options.get("RenameAllNodes")
+        silent = bool(options.get("Silence", 0, False))
+        recycling = bool(options.get("RecycleConflictNodes", 0, False)) and not suffix
+        order = _popped(top) if recycling else []
+        if not silent:
+            self._say_recycled(top, order)
         top = self._cloned(top, renaming=bool(suffix))
         if suffix:
             rename_all(top, str(suffix), self._nodes)
-        silent = bool(options.get("Silence", 0, False))
-        for node in top._walk():
-            if node.GetName() in self._nodes:
-                continue
-            node.setAttribute("SnapShot_ExtRefClone")
-            self._nodes[node.GetName()] = node
-            held = getattr(node, "dataHist", None)
-            if callable(held) and held() is not None:  # a RooHistFunc's data: embedded here
-                self._embedded.setdefault(held().GetName(), held())
-            if not silent and not node.InheritsFrom("RooConstVar"):
-                log(
-                    self,
-                    INFO,
-                    "ObjectHandling",
-                    f"RooWorkspace::import({self._name}) importing "
-                    f"{node.ClassName()}::{node.GetName()}",
-                )
+        made = {node.GetName(): node for node in reversed(list(top._walk()))}
+        for node in [made[name] for name in order if name in made] if recycling else top._walk():
+            self._take_in(node, silent)
         return False
+
+    def _take_in(self, node: Any, silent: bool) -> None:
+        """One node of an imported model, kept by name - unless its name is already here."""
+        if node.GetName() in self._nodes:
+            return
+        node.setAttribute("SnapShot_ExtRefClone")
+        self._nodes[node.GetName()] = node
+        held = getattr(node, "dataHist", None)
+        if callable(held) and held() is not None:  # a RooHistFunc's data: embedded here
+            self._embedded.setdefault(held().GetName(), held())
+        if not silent:
+            self._say_import(f"importing {_class_and_name(node)}")
+
+    def _say_recycled(self, top: Any, order: list[str]) -> None:
+        """Each node the workspace has already, named as the copy of it that is used instead."""
+        for name in order:
+            if name in self._nodes:
+                self._say_import(f"using existing copy of {_class_and_name(self._nodes[name])} "
+                                 f"for import of {_class_and_name(top)}")  # fmt: skip
+
+    def _say_import(self, text: str) -> None:
+        log(self, INFO, "ObjectHandling", f"RooWorkspace::import({self._name}) {text}")
 
     def _cloned(self, top: Any, renaming: bool) -> Any:
         """``top`` and what it is made of, copied - but for the nodes the workspace has by name
@@ -358,6 +371,28 @@ def _snapshot_value(var: Any) -> str:
     """``a0=0.488363 +/- 0.0241765``, ``sigma1=0.5[C]``, ``Lumi=1 +/- 0.1[C]``: a saved
     parameter's value as it prints itself, and ``[C]`` for a constant one."""
     return f"{var.GetName()}={var.printValue()}" + ("[C]" if var.isConstant() else "")
+
+
+def _class_and_name(node: Any) -> str:
+    return f"{node.ClassName()}::{node.GetName()}"
+
+
+def _popped(top: Any) -> list[str]:
+    """The names under ``top`` in the order ``import`` with ``RecycleConflictNodes`` takes them.
+
+    ROOT walks this import with a stack of its own, which counts a name as met when it is put
+    on the stack and not when it is taken off: a node two others share comes where the one
+    nearer the top has it, not where a depth-first walk first reaches it.
+    """
+    met, stack, found = {top.GetName()}, [top], []
+    while stack:
+        node = stack.pop()
+        found.append(node.GetName())
+        for server in reversed(node.servers()):
+            if server.GetName() not in met:
+                met.add(server.GetName())
+                stack.append(server)
+    return found
 
 
 def _renamed(data: Any, name: str) -> Any:
