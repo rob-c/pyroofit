@@ -15,7 +15,7 @@ import numpy as np
 
 from . import cout
 from .messages import ERROR, log
-from .printing import kClassName, kName, kStandard, kValue, kVerbose
+from .printing import kArgs, kClassName, kName, kStandard, kValue, kVerbose
 from .real import Context, RooAbsReal
 
 __all__ = ["RooAbsCategory", "RooBinningCategory", "RooCategory", "RooThresholdCategory"]
@@ -300,6 +300,16 @@ class _Derived(RooAbsCategory):
 
     getCurrentLabel = getLabel
 
+    def printValue(self) -> str:
+        return f"{self.getLabel()}(idx = {self.getIndex()})\n"
+
+    def defaultPrintContents(self, option: Any) -> int:
+        return kName | kClassName | kValue | kArgs
+
+    def state_word(self) -> str:
+        """Asked its label to print it, a computed category has just worked itself out."""
+        return "Clean"
+
 
 class RooThresholdCategory(_Derived):
     """``RooThresholdCategory``: the state of the first threshold a value is below, else the
@@ -363,22 +373,38 @@ class RooMappedCategory(_Derived):
         defaultIndex: Any = None,
     ) -> None:
         super().__init__(name, title)
-        self.input = self._proxy("inputCat", input)
+        self.input = self._proxy("input", input)
         self.defineType(defaultLabel, defaultIndex)
         self._default = self.lookupIndex(defaultLabel)
-        self._rules: list[tuple[str, int]] = []
+        self._rules: dict[str, int] = {}
 
     def map(self, pattern: str, label: str, index: Any = None) -> bool:
+        """Send the states ``pattern`` matches to ``label``. Where several patterns match a
+        state the first in alphabetical order has it, as RooFit keeps them in a ``std::map``."""
+        if str(pattern) in self._rules:
+            log(self, ERROR, "InputArguments", f"RooMappedCategory::map({self._name}): ERROR "
+                f"expression {pattern} already mapped")  # fmt: skip
+            return True
         if not self.hasLabel(label):
             self.defineType(label, index)
-        self._rules.append((str(pattern), self.lookupIndex(label)))
+        self._rules[str(pattern)] = self.lookupIndex(label)
+        self._rules = dict(sorted(self._rules.items()))
         return False
+
+    def printMetaArgs(self) -> str:
+        """``map=(1:a,b 2:c none:*)``: the patterns by the state they lead to, and the rest."""
+        text, before = "", None
+        for pattern, index in self._rules.items():
+            text += f",{pattern}" if index == before else f" {index}:{pattern}"
+            before = index
+        return f"map=({text} {self.lookupName(self._default)}:*) ".replace("( ", "(")
 
     def _target(self, source: str) -> int:
         import fnmatch
 
+        rules = self._rules.items()
         return next(
-            (index for pattern, index in self._rules if fnmatch.fnmatchcase(source, pattern)),
+            (index for pattern, index in rules if fnmatch.fnmatchcase(source, pattern)),
             self._default,
         )
 
@@ -396,14 +422,18 @@ class RooMappedCategory(_Derived):
 class RooMultiCategory(_Derived):
     """``RooMultiCategory``: one state for each combination of several categories' states."""
 
+    _SERVED = "VS"
+
     def __init__(self, name: Any, title: Any, inputs: Any) -> None:
         from .collections import as_list
 
         super().__init__(name, title)
-        # a Python set has no order ROOT sees either: sorted by name, as ROOT's run
-        # happened to take them
-        ordered = sorted(as_list(inputs), key=lambda one: one.GetName())
-        self.inputs = self._list_proxy("inputCats", ordered)
+        ordered = as_list(inputs)
+        if isinstance(inputs, (set, frozenset)):
+            # a Python set has no order ROOT sees either: sorted by name, as ROOT's run
+            # happened to take them
+            ordered = sorted(ordered, key=lambda one: one.GetName())
+        self.inputs = self._list_proxy("input", ordered)
         import itertools
 
         lists = [list(one.states().items()) for one in ordered]
@@ -423,8 +453,36 @@ class RooMultiCategory(_Derived):
         return found if found.ndim else float(found)
 
 
-class RooSuperCategory(RooMultiCategory):
-    """``RooSuperCategory``: a multi-category whose state can be set, setting its inputs'."""
+class RooSuperCategory(_Derived):
+    """``RooSuperCategory``: a multi-category whose state can be set, setting its inputs'.
+
+    It is made of the :class:`RooMultiCategory` it keeps inside, ``<name>_internalMultiCat``,
+    which a workspace takes in as a node of its own.
+    """
+
+    _SERVED = "VS"
+
+    def __init__(self, name: Any, title: Any, inputs: Any) -> None:
+        super().__init__(name, title)
+        made = RooMultiCategory(f"{name}_internalMultiCat", title, inputs)
+        self.multi = self._proxy("MultiCatProxy", made)
+        self._states = made.states()
+        self._is_copy = False
+
+    @property
+    def inputs(self) -> Any:
+        return self.multi.inputs
+
+    def _copy_constructed(self) -> None:
+        self._is_copy = True
+
+    def printed_servers(self) -> list[Any]:
+        """A copy lists its inner category twice: RooFit's copy constructor takes the original's
+        as an input and then adds its own clone of it, and both are redirected to one node."""
+        return self.servers() * (2 if self._is_copy else 1)
+
+    def compute(self, ctx: Context) -> Any:
+        return self.multi.compute(ctx)
 
     def setLabel(self, label: str, printError: bool = True) -> bool:
         if not self.hasLabel(label):

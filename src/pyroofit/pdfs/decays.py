@@ -102,6 +102,12 @@ class RooBMixDecay(RooAbsAnaConvPdf):
         self._basis_cos = self.declareBasis(f"{exp}*cos(@0*@2)", [self.tau, self.dm])
         self._fractions = (0.0, 0.0, 0.0, 0.0)
 
+    def _copy_constructed(self) -> None:
+        """``RooBMixDecay`` calls its time ``_t`` when made and ``t`` when copied, and prints it."""
+        for proxy in self._proxies:
+            if proxy.name == "_t":
+                proxy.name = "t"
+
     def coef(self, index: int, ctx: Context) -> Any:
         if index == self._basis_exp:
             return 1 - self.tagFlav.compute(ctx) * self.delMistag.compute(ctx)

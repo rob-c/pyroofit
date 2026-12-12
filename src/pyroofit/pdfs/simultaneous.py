@@ -109,14 +109,30 @@ class RooSimultaneous(RooAbsPdf):
         return np.asarray(ctx.get(self.index.GetName(), self.index.getIndex()))
 
     def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
+        """The density of the state's channel, times the share of the events expected in it.
+
+        The share is RooFit's only when every channel says how many it expects; channels that
+        are shapes alone each count for one.
+        """
         states = self._state_of(ctx)
         found: Any = np.zeros(np.shape(states)) if np.ndim(states) else 0.0
+        shares = self._shares(nset)
         for label, pdf in self.channels.items():
             number = self.index.lookupIndex(label)
             own = frozenset(nset or ()) & pdf.dependents() if nset else nset
-            part = pdf.value(ctx, own, rng)
+            part = pdf.value(ctx, own, rng) * shares[label]
             found = np.where(states == number, part, found)
         return found if np.ndim(found) else float(found)
+
+    def _shares(self, nset: Any) -> dict[str, float]:
+        """Each channel's part of the events all of them expect, or one each."""
+        if not self.canBeExtended():
+            return dict.fromkeys(self.channels, 1.0)
+        names = frozenset(nset or ())
+        counts = {label: pdf.expected(names) for label, pdf in self.channels.items()}
+        total = sum(counts.values())
+        with np.errstate(invalid="ignore"):  # no events at all: a share that is no number
+            return {label: np.divide(count, total) for label, count in counts.items()}
 
     def compute(self, ctx: Context) -> Any:
         return self.value(ctx, None)

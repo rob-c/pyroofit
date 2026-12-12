@@ -499,6 +499,9 @@ class RooConstVar(RooAbsReal):
     def isFundamental(self) -> bool:
         return True
 
+    def isDerived(self) -> bool:
+        return False
+
     def isConstant(self) -> bool:
         return True
 

@@ -124,6 +124,9 @@ def _copy_constructing(init: Any) -> Any:
 class RooAbsArg(RooPrintable):
     """A node of a model: named, titled, made of other nodes, with attributes."""
 
+    #: How ``printCompactTree`` marks this node's inputs: for their value, their shape, or both.
+    _SERVED = "V-"
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         if "__init__" in cls.__dict__:
@@ -396,12 +399,23 @@ class RooAbsArg(RooPrintable):
         made._attributes = set(self._attributes)
         made._strings = dict(self._strings)
         made._copy_state(self)
+        made._copy_constructed()
         if newname:
             made._name = str(newname)
         return made
 
     def Clone(self, newname: Any = None) -> Any:
         return self.clone(newname)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Any:
+        made = self.__class__.__new__(self.__class__)
+        memo[id(self)] = made  # before its inputs: a node may be reached again through them
+        made.__dict__.update(copy.deepcopy(self.__dict__, memo))
+        made._copy_constructed()
+        return made
+
+    def _copy_constructed(self) -> None:
+        """What a class's C++ copy constructor leaves different in a copy: nothing, for most."""
 
     def _copy_state(self, other: Any) -> None:
         """Give a fresh copy its own copies of whatever state its class keeps."""
@@ -445,14 +459,18 @@ class RooAbsArg(RooPrintable):
         """``printCompactTree``: this node and, indented, everything it is made of."""
         text = indent + address(self)
         if client is not None:
-            text += "/V-"
+            text += "/" + client._SERVED
         text += f" {self.ClassName()}::{self._name} = {self.printValue()}"
         if self._proxies:
             text += f" [Auto,{self.state_word()}] "
         text += "\n"
-        for server in self.servers():
+        for server in self.printed_servers():
             text += server.compact_tree(indent + "  ", self)
         return text
+
+    def printed_servers(self) -> list[Any]:
+        """What ``printCompactTree`` lists under this node: RooFit's own server list."""
+        return self.servers()
 
     def state_word(self) -> str:
         """``Dirty`` or ``Clean``, as ROOT's value cache is when the tree is printed."""
@@ -489,7 +507,7 @@ class RooAbsArg(RooPrintable):
         if not namePat or str(namePat) in self._name:
             cout.write(str(indent))
             self.Print()
-        for server in self.servers():
+        for server in self.printed_servers():
             server.printComponentTree(str(indent) + "  ", namePat, nLevel - 1)
 
 
