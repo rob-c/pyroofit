@@ -205,6 +205,10 @@ class RooAbsArg(RooPrintable, Written):
     def __repr__(self) -> str:
         return f"<{self.ClassName()}::{self._name}>"
 
+    def __str__(self) -> str:
+        """What PyROOT's ``print`` shows of a node: what ``Print()`` prints, line end and all."""
+        return self.printStream(self.defaultPrintContents(""), self.defaultPrintStyle(""))
+
     # -- inputs -------------------------------------------------------------------
 
     def _linked(self, inputs: list[Proxy], made: Any = None) -> None:

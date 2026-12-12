@@ -76,6 +76,12 @@ class RooNumIntConfig(RooPrintable):
         if other is not None:
             self.__dict__.update(copy.deepcopy(other.__dict__))
 
+    def GetName(self) -> str:
+        return "RooNumIntConfig"
+
+    def GetTitle(self) -> str:
+        return "Numeric Integrator configuration"
+
     @staticmethod
     def defaultConfig() -> RooNumIntConfig:
         if not DEFAULT:

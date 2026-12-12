@@ -28,6 +28,10 @@ class Named:
     def GetTitle(self) -> str:
         return self._title
 
+    def __str__(self) -> str:
+        """What PyROOT's ``print`` shows of a ``TNamed``."""
+        return f"Name: {self._name} Title: {self._title}"
+
     def SetName(self, name: str) -> None:
         self._name = str(name)
 
