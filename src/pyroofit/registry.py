@@ -36,7 +36,8 @@ MODULES = {
     "fitting.nll": ["RooNLLVar"],
     "fitting.profile": ["RooProfileLL"],
     "fitting.result": ["RooFitResult"],
-    "functions": ["RooAddition", "RooFormulaVar", "RooPolyVar", "RooProduct"],
+    "functions": ["RooAddition", "RooFormulaVar", "RooFracRemainder", "RooPolyVar",
+                  "RooProduct"],
     "integral": ["RooRealIntegral"],
     "matrix": ["TMatrixDSym", "TVectorD"],
     "mcstudy": ["RooMCStudy"],
@@ -99,6 +100,7 @@ MODULES = {
     "printing": ["RooPrintable"],
     "real": ["RooAbsReal"],
     "rng": ["RooRandom"],
+    "simwstool": ["RooSimWSTool"],
     "variables": ["RooAbsRealLValue", "RooConstVar", "RooRealVar"],
     "workspace": ["RooWorkspace"],
 }

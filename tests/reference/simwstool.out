@@ -1,0 +1,260 @@
+== constrained
+Splitrule for p.d.f model with state list 
+ parameter f is split with constraint in categories (d) with remainder in state baz
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of prototype pdfs (model)
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of splitting categories (d)
+[#1] INFO:ObjectHandling -- RooSimPdfBuilder::executeBuild: processing prototype pdf model
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::f_bar
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::f_foo
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooFracRemainder::f_baz
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: configured customizers for all prototype pdfs
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode bar
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode baz
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode foo
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooSimultaneous::s1
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_bar
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_baz
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_foo
+== two
+Splitrule for p.d.f model with state list 
+ parameter m is split with constraint in categories (c,d)
+ parameter s is split with constraint in categories (c,d)
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of prototype pdfs (model)
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of splitting categories (c,d)
+[#1] INFO:ObjectHandling -- RooSimPdfBuilder::executeBuild: processing prototype pdf model
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooMultiCategory::c,d
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: configured customizers for all prototype pdfs
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run1;bar}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run1;baz}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run1;foo}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run2;bar}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run2;baz}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run2;foo}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooSimultaneous::s2
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooSuperCategory::s2_index
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooMultiCategory::s2_index_internalMultiCat
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_{run1;bar}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooGaussian::g_{run1;bar}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::m_{run1;bar}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::s_{run1;bar}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_{run1;baz}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooGaussian::g_{run1;baz}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::m_{run1;baz}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::s_{run1;baz}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_{run1;foo}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooGaussian::g_{run1;foo}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::m_{run1;foo}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::s_{run1;foo}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_{run2;bar}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooGaussian::g_{run2;bar}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::m_{run2;bar}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::s_{run2;bar}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_{run2;baz}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooGaussian::g_{run2;baz}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::m_{run2;baz}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::s_{run2;baz}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_{run2;foo}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooGaussian::g_{run2;foo}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::m_{run2;foo}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::s_{run2;foo}
+== restrict
+Splitrule for p.d.f model with state list 
+ parameter m is split with constraint in categories (d)
+Restricting build in category d to states foo,bar
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of prototype pdfs (model)
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of splitting categories (d)
+[#1] INFO:ObjectHandling -- RooSimPdfBuilder::executeBuild: processing prototype pdf model
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: configured customizers for all prototype pdfs
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode bar
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode foo
+[#0] ERROR:ObjectHandling -- RooWorkSpace::import(w) ERROR object named s3: component(s) (model_bar,model_foo) already in the workspace and no conflict resolution protocol specified
+== multi
+Splitrule for p.d.f model with state list run1 
+ parameter s is split with constraint in categories (d)
+Splitrule for p.d.f other with state list run2 
+ parameter m is split with constraint in categories (d)
+Restricting build in category d to states foo
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of prototype pdfs (model,other)
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of splitting categories (d,c)
+[#1] INFO:ObjectHandling -- RooSimPdfBuilder::executeBuild: processing prototype pdf model
+[#1] INFO:ObjectHandling -- RooSimPdfBuilder::executeBuild: processing prototype pdf other
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: configured customizers for all prototype pdfs
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run1;foo}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf other for mode {run2;foo}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooSimultaneous::s4
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooSuperCategory::s4_index
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooMultiCategory::s4_index_internalMultiCat
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooAddPdf::model_{foo;run1}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooGaussian::g_{foo;run1}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::s_foo
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooGaussian::other_{foo;run2}
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooRealVar::m_foo
+== nopdf
+[#0] ERROR:ObjectHandling -- RooSimWSTool::build() ERROR: associated workspace w does not contain a pdf named nopdf
+== nopar
+[#0] ERROR:ObjectHandling -- RooSimWSTool::build() ERROR: associated workspace w does not contain a variable named zz as specified in splitting rule of parameter zz of p.d.f 0xA
+== nocat
+[#0] ERROR:ObjectHandling -- RooSimWSTool::build() ERROR: associated workspace w does not contain a category named zz as specified in splitting rule of parameter m of p.d.f 0xA
+== notfun
+[#0] ERROR:ObjectHandling -- RooSimWSTool::build() ERROR: specified parameter q in split is not function of p.d.f model
+== norem
+Splitrule for p.d.f model with state list 
+ parameter f is split with constraint in categories (c) with remainder in state zz
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of prototype pdfs (model)
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of splitting categories (c)
+[#1] INFO:ObjectHandling -- RooSimPdfBuilder::executeBuild: processing prototype pdf model
+[#0] ERROR:InputArguments -- RooSimWSTool::executeBuild() ERROR: name of remainder state for constrained split, 'zz' , does not match any state name of (composite) split category c
+== norestrcat
+[#0] ERROR:ObjectHandling -- RooSimWSTool::build() ERROR: associated workspace w does not contain a category named zz for which build was requested to be restricted to states foo
+== norestrstate
+[#0] ERROR:ObjectHandling -- RooSimWSTool::build() ERROR: restricted build category c does not have state zz as specified in restriction list
+== nomaster
+[#0] ERROR:ObjectHandling -- RooSimWSTool::build() ERROR: associated workspace w does not contain a category named zz that was designated as master index category in the build configuration
+== nomasterstate
+[#0] ERROR:ObjectHandling -- RooSimWSTool::build() ERROR: master index category c does not have a state named zz which was specified as state associated with p.d.f model
+== depends
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooSuperCategory::cd
+[#1] INFO:ObjectHandling -- RooWorkspace::import(w) importing RooMultiCategory::cd_internalMultiCat
+[#0] ERROR:InputArguments -- RooSimWSTool::build() ERROR: Ill defined split: splitting category function cd used in composite split (c,cd) of parameter m of pdf model depends on one or more of the other splitting categories in the composite split
+== super
+Splitrule for p.d.f model with state list 
+ parameter m is split with constraint in categories (cd)
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of prototype pdfs (model)
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: list of splitting categories (cd)
+[#1] INFO:ObjectHandling -- RooSimPdfBuilder::executeBuild: processing prototype pdf model
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: configured customizers for all prototype pdfs
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run1;bar}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run1;baz}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run1;foo}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run2;bar}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run2;baz}
+[#1] INFO:ObjectHandling -- RooSimWSTool::executeBuild: Customizing prototype pdf model for mode {run2;foo}
+[#0] ERROR:ObjectHandling -- RooWorkSpace::import(w) ERROR object named s5: component(s) (model_{run1;bar},g_{run1;bar},model_{run1;baz},g_{run1;baz},model_{run1;foo},g_{run1;foo},model_{run2;bar},g_{run2;bar},model_{run2;baz},g_{run2;baz},model_{run2;foo},g_{run2;foo}) already in the workspace and no conflict resolution protocol specified
+
+RooWorkspace(w) w contents
+
+variables
+---------
+(c,d,f,f_bar,f_foo,m,m_foo,m_{run1;bar},m_{run1;baz},m_{run1;foo},m_{run2;bar},m_{run2;baz},m_{run2;foo},p0,q,s,s_foo,s_{run1;bar},s_{run1;baz},s_{run1;foo},s_{run2;bar},s_{run2;baz},s_{run2;foo},t,x)
+
+p.d.f.s
+-------
+RooGaussian::g[ x=x mean=m sigma=s ] = 1
+RooGaussian::g_{foo;run1}[ x=x mean=m sigma=s_foo ] = 1
+RooGaussian::g_{run1;bar}[ x=x mean=m_{run1;bar} sigma=s_{run1;bar} ] = 1
+RooGaussian::g_{run1;baz}[ x=x mean=m_{run1;baz} sigma=s_{run1;baz} ] = 1
+RooGaussian::g_{run1;foo}[ x=x mean=m_{run1;foo} sigma=s_{run1;foo} ] = 1
+RooGaussian::g_{run2;bar}[ x=x mean=m_{run2;bar} sigma=s_{run2;bar} ] = 1
+RooGaussian::g_{run2;baz}[ x=x mean=m_{run2;baz} sigma=s_{run2;baz} ] = 1
+RooGaussian::g_{run2;foo}[ x=x mean=m_{run2;foo} sigma=s_{run2;foo} ] = 1
+RooAddPdf::model[ f * g + [%] * p ] = 1/1
+RooAddPdf::model_bar[ f_bar * g + [%] * p ] = 1/1
+RooAddPdf::model_baz[ f_baz * g + [%] * p ] = 1/1
+RooAddPdf::model_foo[ f_foo * g + [%] * p ] = 1/1
+RooAddPdf::model_{foo;run1}[ f * g_{foo;run1} + [%] * p ] = 1/1
+RooAddPdf::model_{run1;bar}[ f * g_{run1;bar} + [%] * p ] = 1/1
+RooAddPdf::model_{run1;baz}[ f * g_{run1;baz} + [%] * p ] = 1/1
+RooAddPdf::model_{run1;foo}[ f * g_{run1;foo} + [%] * p ] = 1/1
+RooAddPdf::model_{run2;bar}[ f * g_{run2;bar} + [%] * p ] = 1/1
+RooAddPdf::model_{run2;baz}[ f * g_{run2;baz} + [%] * p ] = 1/1
+RooAddPdf::model_{run2;foo}[ f * g_{run2;foo} + [%] * p ] = 1/1
+RooGaussian::other[ x=x mean=m sigma=t ] = 1
+RooGaussian::other_{foo;run2}[ x=x mean=m_foo sigma=t ] = 1
+RooPolynomial::p[ x=x coefList=(p0) ] = 1
+RooSimultaneous::s1[ indexCat=d bar=model_bar baz=model_baz foo=model_foo ] = 1
+RooSimultaneous::s2[ indexCat=s2_index {run1;bar}=model_{run1;bar} {run1;baz}=model_{run1;baz} {run1;foo}=model_{run1;foo} {run2;bar}=model_{run2;bar} {run2;baz}=model_{run2;baz} {run2;foo}=model_{run2;foo} ] = 1
+RooSimultaneous::s4[ indexCat=s4_index {run1;foo}=model_{foo;run1} {run2;foo}=other_{foo;run2} ] = 1
+
+functions
+--------
+RooFracRemainder::f_baz[ set1=(f_bar,f_foo) ] = 0
+
+category functions
+------------------
+RooMultiCategory::c,d[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+RooSuperCategory::cd[ MultiCatProxy=cd_internalMultiCat ] = {run2;foo}(idx = 1)
+
+RooMultiCategory::cd_internalMultiCat[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+RooSuperCategory::s2_index[ MultiCatProxy=s2_index_internalMultiCat ] = {run2;foo}(idx = 1)
+
+RooMultiCategory::s2_index_internalMultiCat[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+RooSuperCategory::s4_index[ MultiCatProxy=s4_index_internalMultiCat ] = {run2;foo}(idx = 1)
+
+RooMultiCategory::s4_index_internalMultiCat[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+
+
+RooWorkspace(w) w contents
+
+variables
+---------
+(c,d,f,f_bar,f_foo,m,m_foo,m_{run1;bar},m_{run1;baz},m_{run1;foo},m_{run2;bar},m_{run2;baz},m_{run2;foo},p0,q,s,s_foo,s_{run1;bar},s_{run1;baz},s_{run1;foo},s_{run2;bar},s_{run2;baz},s_{run2;foo},t,x)
+
+p.d.f.s
+-------
+RooAddPdf::model[ f * g + [%] * p ] = 1/1
+  RooGaussian::g[ x=x mean=m sigma=s ] = 1
+  RooPolynomial::p[ x=x coefList=(p0) ] = 1
+RooGaussian::other[ x=x mean=m sigma=t ] = 1
+RooSimultaneous::s1[ indexCat=d bar=model_bar baz=model_baz foo=model_foo ] = 1
+  RooAddPdf::model_bar[ f_bar * g + [%] * p ] = 1/1
+    RooGaussian::g[ x=x mean=m sigma=s ] = 1
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+  RooAddPdf::model_baz[ f_baz * g + [%] * p ] = 1/1
+    RooGaussian::g[ x=x mean=m sigma=s ] = 1
+    RooFracRemainder::f_baz[ set1=(f_bar,f_foo) ] = 0
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+  RooAddPdf::model_foo[ f_foo * g + [%] * p ] = 1/1
+    RooGaussian::g[ x=x mean=m sigma=s ] = 1
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+RooSimultaneous::s2[ indexCat=s2_index {run1;bar}=model_{run1;bar} {run1;baz}=model_{run1;baz} {run1;foo}=model_{run1;foo} {run2;bar}=model_{run2;bar} {run2;baz}=model_{run2;baz} {run2;foo}=model_{run2;foo} ] = 1
+  RooSuperCategory::s2_index[ MultiCatProxy=s2_index_internalMultiCat ] = {run2;foo}(idx = 1)
+
+    RooMultiCategory::s2_index_internalMultiCat[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+    RooMultiCategory::s2_index_internalMultiCat[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+  RooAddPdf::model_{run1;bar}[ f * g_{run1;bar} + [%] * p ] = 1/1
+    RooGaussian::g_{run1;bar}[ x=x mean=m_{run1;bar} sigma=s_{run1;bar} ] = 1
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+  RooAddPdf::model_{run1;baz}[ f * g_{run1;baz} + [%] * p ] = 1/1
+    RooGaussian::g_{run1;baz}[ x=x mean=m_{run1;baz} sigma=s_{run1;baz} ] = 1
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+  RooAddPdf::model_{run1;foo}[ f * g_{run1;foo} + [%] * p ] = 1/1
+    RooGaussian::g_{run1;foo}[ x=x mean=m_{run1;foo} sigma=s_{run1;foo} ] = 1
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+  RooAddPdf::model_{run2;bar}[ f * g_{run2;bar} + [%] * p ] = 1/1
+    RooGaussian::g_{run2;bar}[ x=x mean=m_{run2;bar} sigma=s_{run2;bar} ] = 1
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+  RooAddPdf::model_{run2;baz}[ f * g_{run2;baz} + [%] * p ] = 1/1
+    RooGaussian::g_{run2;baz}[ x=x mean=m_{run2;baz} sigma=s_{run2;baz} ] = 1
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+  RooAddPdf::model_{run2;foo}[ f * g_{run2;foo} + [%] * p ] = 1/1
+    RooGaussian::g_{run2;foo}[ x=x mean=m_{run2;foo} sigma=s_{run2;foo} ] = 1
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+RooSimultaneous::s4[ indexCat=s4_index {run1;foo}=model_{foo;run1} {run2;foo}=other_{foo;run2} ] = 1
+  RooSuperCategory::s4_index[ MultiCatProxy=s4_index_internalMultiCat ] = {run2;foo}(idx = 1)
+
+    RooMultiCategory::s4_index_internalMultiCat[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+    RooMultiCategory::s4_index_internalMultiCat[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+  RooAddPdf::model_{foo;run1}[ f * g_{foo;run1} + [%] * p ] = 1/1
+    RooGaussian::g_{foo;run1}[ x=x mean=m sigma=s_foo ] = 1
+    RooPolynomial::p[ x=x coefList=(p0) ] = 1
+  RooGaussian::other_{foo;run2}[ x=x mean=m_foo sigma=t ] = 1
+
+category functions
+------------------
+RooMultiCategory::c,d[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+RooSuperCategory::cd[ MultiCatProxy=cd_internalMultiCat ] = {run2;foo}(idx = 1)
+
+  RooMultiCategory::cd_internalMultiCat[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+  RooMultiCategory::cd_internalMultiCat[ input=(c,d) ] = {run2;foo}(idx = 1)
+
+

@@ -19,7 +19,7 @@ from .formula import RooFormula
 from .messages import INFO, log
 from .real import Context, RooAbsReal
 
-__all__ = ["RooAddition", "RooFormulaVar", "RooPolyVar", "RooProduct"]
+__all__ = ["RooAddition", "RooFormulaVar", "RooFracRemainder", "RooPolyVar", "RooProduct"]
 
 
 def _formula_args(args: tuple[Any, ...]) -> tuple[str, list[Any]]:
@@ -135,6 +135,20 @@ class RooProduct(RooAbsReal):
         from .pdfs.histfactory import _binned
 
         return _binned(self.terms, obs)
+
+
+class RooFracRemainder(RooAbsReal):
+    """``RooFracRemainder``: what a set of fractions leaves of unity."""
+
+    def __init__(self, name: Any, title: Any, sumSet: Any) -> None:
+        super().__init__(name, title)
+        self.terms = self._list_proxy("set1", as_list(sumSet))
+
+    def compute(self, ctx: Context) -> Any:
+        left: Any = 1.0
+        for term in self.terms:
+            left = left - term.compute(ctx)
+        return left
 
 
 class RooAddition(RooAbsReal):
