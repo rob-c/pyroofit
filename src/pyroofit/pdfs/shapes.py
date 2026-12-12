@@ -12,6 +12,7 @@ from functools import lru_cache
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from pyroofit._random import libm
 from pyroofit._special import landau_cdf, landau_pdf
@@ -268,10 +269,10 @@ class RooPoisson(_Shape):
                 return np.asarray(single).reshape(np.broadcast_shapes(k.shape, np.shape(mean)))
         with np.errstate(all="ignore"):
             if kernels.active():
-                log_p = k * kernels.fast_log(mean) - mean - libm.lgamma(k + 1.0)
+                log_p = fmuladd(k, kernels.fast_log(mean), -mean) - libm.lgamma(k + 1.0)
                 found = np.where(k == 0, 1 / kernels.fast_exp(mean), kernels.fast_exp(log_p))
             else:
-                log_p = k * libm.log(mean) - _cephes_lgamma(k + 1.0) - mean
+                log_p = fmuladd(k, libm.log(mean), -_cephes_lgamma(k + 1.0)) - mean
                 found = np.where(k == 0, libm.exp(-np.asarray(mean)), libm.exp(log_p))
         found = np.where(k < 0, 0.0, found)
         return np.where(self._protect & (np.asarray(mean) < 0), 1e-3, found)
@@ -337,7 +338,7 @@ def _poisson_single(count: float, mean: float) -> float | None:
     in plain floats, with array evaluation handling invalid points as before."""
     if not (count >= 0 and mean > 0 and math.isfinite(count) and math.isfinite(mean)):
         return None
-    exponent = count * kernels.fast_log(mean) - mean - _poisson_log_factorial(count)
+    exponent = fmuladd(count, kernels.fast_log(mean), -mean) - _poisson_log_factorial(count)
     if not math.isfinite(exponent):
         return None
     return float(1.0 / kernels.fast_exp(mean) if count == 0 else kernels.fast_exp(exponent))
