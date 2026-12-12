@@ -295,8 +295,8 @@ class RooFitResult(RooPrintable, Written):
 
         corr = self.correlationMatrix().values
         size = len(corr)
-        edges = list(range(size + 1))
-        made = Histogram.book(str(name), edges, edges, title=str(name))
+        axis = (size, 0.0, float(size))
+        made = Histogram.book(str(name), axis, axis, title=str(name))
         columns, rows = np.meshgrid(np.arange(size), np.arange(size), indexing="ij")
         made.fill(columns.ravel() + 0.5, size - rows.ravel() - 0.5, weight=corr.ravel())
         hist = WRAP[0](made)
