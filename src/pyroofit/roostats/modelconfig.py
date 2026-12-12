@@ -11,13 +11,11 @@ as RooStats holds them.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Any
 
 from pyroofit import cout
 from pyroofit.collections import RooArgSet, as_list
-from pyroofit.messages import ERROR, INFO, log, log_plain, service
+from pyroofit.messages import ERROR, INFO, log, log_plain, quieted
 
 __all__ = ["ModelConfig", "quieted"]
 
@@ -31,17 +29,6 @@ SETS = {
     "GlobalObservables": "_GlobalObservables",
     "ExternalConstraints": "_ExternalConstraints",
 }
-
-
-@contextmanager
-def quieted(level: int = ERROR) -> Iterator[None]:
-    """``setGlobalKillBelow(level)`` for the block, and back as it was."""
-    before = service().globalKillBelow()
-    service().setGlobalKillBelow(level)
-    try:
-        yield
-    finally:
-        service().setGlobalKillBelow(before)
 
 
 class ModelConfig:

@@ -11,7 +11,8 @@ changes what is printed here exactly as it would in ROOT.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -29,6 +30,7 @@ __all__ = [
     "RooMsgService",
     "StreamConfig",
     "log",
+    "quieted",
     "service",
 ]
 
@@ -316,3 +318,14 @@ def log(obj: Any, level: int, topic: str, text: str, flush: bool = True) -> None
     """``oocoutI(obj, topic) << text``, and its kin by ``level`` - ``flush=False`` for a line
     RooFit ends ``"\n"`` rather than ``std::endl``."""
     SERVICE.log(obj, level, topic, text, flush)
+
+
+@contextmanager
+def quieted(level: int = ERROR) -> Iterator[None]:
+    """``setGlobalKillBelow(level)`` for the block, and back as it was."""
+    before = SERVICE.globalKillBelow()
+    SERVICE.setGlobalKillBelow(level)
+    try:
+        yield
+    finally:
+        SERVICE.setGlobalKillBelow(before)

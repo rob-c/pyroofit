@@ -69,6 +69,7 @@ MODULES = {
     "pdfs.generic": ["RooGenericPdf"],
     "pdfs.wrapper": ["RooWrapperPdf"],
     "pdfs.histpdf": ["RooHistFunc", "RooHistPdf"],
+    "pdfs.jeffreys": ["RooJeffreysPrior"],
     "pdfs.keys": ["RooKeysPdf"],
     "pdfs.realsum": ["RooRealSumPdf"],
     "pdfs.projected": ["RooProjectedPdf"],

@@ -392,6 +392,18 @@ class RooPlot(RooPrintable):
 
     # -- drawing ------------------------------------------------------------------
 
+    def BuildLegend(self) -> Any:
+        """A ``TLegend`` of everything on the frame, in the place RooFit puts one: without a
+        border or a fill, so that what lies under it is seen."""
+        from ..hooks import require
+
+        legend = require("root.class", "TLegend")(0.5, 0.7, 0.9, 0.9)
+        legend.SetBorderSize(0)
+        legend.SetFillStyle(0)
+        for obj, _, _ in self.items:
+            legend.AddEntry(obj)
+        return legend
+
     def Draw(self, option: str = "") -> None:
         """``RooPlot::Draw``: the axes, every visible item, the axes again."""
         same = "same" in str(option).lower()
