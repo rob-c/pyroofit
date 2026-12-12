@@ -126,6 +126,17 @@ class RooHist(GraphAccess, Graph):
         return np.asarray(core["fEYlow"]), np.asarray(core["fEYhigh"])
 
 
+def bins_of(edges: np.ndarray[Any, Any]) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]:
+    """Each bin's centre and width, as ``TAxis`` has them: an even axis's are worked out from
+    its two ends, every bin as wide as the next to the last digit."""
+    count = len(edges) - 1
+    if np.array_equal(edges, np.linspace(edges[0], edges[-1], count + 1)):
+        width = float(edges[-1] - edges[0]) / count
+        return edges[0] + (np.arange(count) + 0.5) * width, np.full(count, width)
+    widths = np.diff(edges)
+    return edges[:-1] + 0.5 * widths, widths
+
+
 def from_counts(
     name: str,
     edges: Any,
@@ -138,8 +149,7 @@ def from_counts(
 ) -> RooHist:
     """``RooHist(const TH1&, ...)``: a point per bin of ``counts`` over ``edges``."""
     edges = np.asarray(edges, dtype=np.float64)
-    widths = np.diff(edges)
-    centers = 0.5 * (edges[:-1] + edges[1:])
+    centers, widths = bins_of(edges)
     nominal = nominal or float((edges[-1] - edges[0]) / len(widths))
     factor = np.where(widths > 0, nominal / widths, 1.0) * scale
     counts = np.asarray(counts, dtype=np.float64)

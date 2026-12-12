@@ -228,7 +228,7 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
         penalty=max(penalty, 0.0),
         copies=fitted,
     )
-    nll.wrapper_name = "RooEvaluatorWrapper"
+    nll.wrap()
     elapsed = (time.perf_counter() - started) * 1000
     log(pdf, INFO, "Fitting", f"Creation of NLL object took {elapsed:g} ms")
     return nll

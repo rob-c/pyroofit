@@ -127,9 +127,24 @@ class RooNLLVar(RooAbsReal):
         self._trace = IntegralTrace(pdf, self.nset, self.rng)
         #: ``applyWeightSquared``: each event counts with its weight squared, for SumW2Error.
         self._weight_squared = False
-        #: What ROOT 6.40 calls the likelihood ``createNLL`` hands out - a ``RooEvaluatorWrapper``
-        #: round this sum - which a profile of it is named after; ``None`` for one made directly.
-        self.wrapper_name: str | None = None
+        #: The sum's own name, once :meth:`wrap` has given the likelihood its wrapper's.
+        self._sum_name: str | None = None
+
+    def wrap(self) -> None:
+        """Be the ``RooEvaluatorWrapper`` ROOT's ``createNLL`` hands out round this sum: it is
+        called that, and only what is said of the sum inside it names the sum."""
+        self._sum_name = self.GetName()
+        self._name = self._title = "RooEvaluatorWrapper"
+
+    def ClassName(self) -> str:
+        """``RooAbsReal``: the wrapper has no dictionary, and so no name of its own."""
+        return "RooAbsReal" if self._sum_name else super().ClassName()
+
+    def printArgs(self) -> str:
+        if not self._sum_name:
+            return super().printArgs()
+        names = ",".join(one.GetName() for one in self.getParameters(self.data))
+        return f"[ topNode={self._sum_name} paramSet=({names}) ]"
 
     def _attach(self, data: Any) -> None:
         """The events the likelihood sums: those in range, and weighing something - or all the
@@ -324,7 +339,8 @@ class RooNLLVar(RooAbsReal):
         """One half - which RooFit's likelihood, a sum with a RooNLLVar in it, says it takes."""
         from ..messages import INFO, log
 
-        log(self, INFO, "Fitting", f"RooAddition::defaultErrorLevel({self.GetName()}) "
+        name = self._sum_name or self.GetName()
+        log(self, INFO, "Fitting", f"RooAddition::defaultErrorLevel({name}) "
             "Summation contains a RooNLLVar, using its error level")  # fmt: skip
         return 0.5
 

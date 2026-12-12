@@ -38,6 +38,7 @@ class RooFormulaVar(RooAbsReal):
         self._expression = expression or str(title)
         self.formula = RooFormula(self._expression, dependents)
         self.actual = self._list_proxy("actualVars", self.formula.actual())
+        self._numbered = bool(dependents)
 
     def compute(self, ctx: Context) -> Any:
         return self.formula.evaluate(ctx, self.actual)
@@ -47,10 +48,20 @@ class RooFormulaVar(RooAbsReal):
         return self.formula.evaluate(ctx, self.actual, nset)
 
     def printMetaArgs(self) -> str:
-        return f'formula="{self._expression}" '
+        return f'formula="{self.expression()}" '
 
     def expression(self) -> str:
-        return self._expression
+        """The formula: numbered as it was given to ``TFormula``, until the node is one in a copy
+        of a tree or in a workspace - redirected to other servers, it is as it was written."""
+        return self.formula.numbered() if self._numbered else self._expression
+
+    def as_written(self) -> RooFormulaVar:
+        """This node, its formula as it was written: one redirected, or read from a file."""
+        self._numbered = False
+        return self
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Any:
+        return super().__deepcopy__(memo).as_written()
 
     def dependents_list(self) -> list[Any]:
         return list(self.actual)

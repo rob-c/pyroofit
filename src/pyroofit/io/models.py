@@ -128,7 +128,7 @@ def _formula_var(builder: Builder, record: Streamed) -> Any:
             "Use a workspace holding a formula without its own binnings instead of losing them."
         )
     return RooFormulaVar(name_of(record), title_of(record), str(record.get("_formExpr") or ""),
-                         builder.listed(record, "_actualVars"))  # fmt: skip
+                         builder.listed(record, "_actualVars")).as_written()  # fmt: skip
 
 
 @maker("RooWrapperPdf")

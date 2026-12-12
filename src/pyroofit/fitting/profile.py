@@ -243,7 +243,5 @@ class RooProfileLL(RooAbsReal):
 
 def create_profile(nll: Any, poi: Any) -> RooProfileLL:
     """``createProfile(poi)``: named ``<nll>_Profile[a,b]``, as RooFit names it."""
-    wrapper = getattr(nll, "wrapper_name", None)
-    base, title = (wrapper, wrapper) if wrapper else (nll.GetName(), nll.GetTitle())
-    name = f"{base}_Profile[" + ",".join(one.GetName() for one in as_list(poi)) + "]"
-    return RooProfileLL(name, f"Profile of {title}", nll, poi)
+    name = f"{nll.GetName()}_Profile[" + ",".join(one.GetName() for one in as_list(poi)) + "]"
+    return RooProfileLL(name, f"Profile of {nll.GetTitle()}", nll, poi)

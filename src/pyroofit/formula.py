@@ -29,6 +29,10 @@ LABEL = re.compile(r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\b")
 WORD = r"(?<![\w:.]){}(?![\w(])"
 
 
+#: A variable's alias, as :func:`_alias` writes it.
+ALIAS = re.compile(r"_rf(\d+)_")
+
+
 def _alias(index: int) -> str:
     return f"_rf{index}_"
 
@@ -98,3 +102,7 @@ class RooFormula:
 
     def GetTitle(self) -> str:
         return self.expression
+
+    def numbered(self) -> str:
+        """The formula as ``TFormula`` has it: ``x[i]`` for the ``i``-th variable given."""
+        return ALIAS.sub(r"x[\1]", self.text)

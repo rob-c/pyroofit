@@ -27,6 +27,7 @@ from .messages import WARNING, log
 from .nanpack import pack
 from .printing import g, kInline, kName, kValue
 from .real import Context, RooAbsReal, names_in, value_of
+from .selection import selecting
 
 if TYPE_CHECKING:
     from .numgenconfig import RooNumGenConfig
@@ -165,7 +166,8 @@ class RooAbsPdf(RooAbsReal):
             cached = self.__dict__.get("_norm_cache")
             if key is not None and cached is not None and cached[0] == key:
                 return cached[1]
-            found = self.integrate(names, ctx, rng)
+            with selecting(None):  # ``GlobalSelectComponentRAII``
+                found = self.integrate(names, ctx, rng)
         if key is not None:
             self.__dict__["_norm_cache"] = (key, found)
         return found

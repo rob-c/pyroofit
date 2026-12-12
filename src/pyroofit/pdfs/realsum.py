@@ -58,6 +58,8 @@ class RooRealSumPdf(RooAbsPdf):
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
         total: Any = 0.0
         for coef, func in zip(self._coefficients(ctx), self.funcs, strict=False):
+            if not active(func):
+                continue
             part = names & func.dependents()
             total = total + coef * (func.integrate(part, ctx, rng) if part else func.compute(ctx))
         return total
@@ -67,7 +69,6 @@ class RooRealSumPdf(RooAbsPdf):
         the terms a plot of some components draws, when it is that plot's projection. A binned
         sum's integral is RooBinIntegrator's, of the sum as a whole, and makes none."""
         from ..integration import announce
-        from ..selection import active
 
         if self.isBinnedDistribution(frozenset(names)):  # summed bin by bin, as a whole
             return

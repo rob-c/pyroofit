@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
 from pyhist.hist import Histogram
 
 from pyroofit import errors as _errors
@@ -276,7 +277,9 @@ class RooPlot(RooPrintable, Written):
     ) -> None:
         """``addPlotable``: a data histogram or a curve, and what it does to the frame."""
         ys, lows, highs = item.y, *_bars(item)
-        self.update_y_axis(float((ys - lows).min()), float((ys + highs).max()), item.y_label)
+        # RooPlotable's limits start at nought, and no point that is not a number moves them
+        low, high = np.fmin.reduce(ys - lows, initial=0.0), np.fmax.reduce(ys + highs, initial=0.0)
+        self.update_y_axis(float(low), float(high), item.y_label)
         if hasattr(item, "fit_range_events"):
             self._normalise_to(item, refresh)
         self.items.append((item, option, invisible))

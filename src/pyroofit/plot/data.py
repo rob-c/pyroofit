@@ -15,7 +15,7 @@ import numpy as np
 
 from ..binning import RooAbsBinning
 from ..cmdargs import Commands, commands
-from ..messages import INFO, log
+from ..messages import ERROR, INFO, log
 from ..printing import g
 from .curves import style
 from .hist import AUTO, POISSON, SUMW2, from_counts
@@ -77,11 +77,13 @@ def _label(var: Any, edges: np.ndarray[Any, Any]) -> str:
 def plot_data(data: Any, frame: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
     """``data.plotOn(frame, options...)``."""
     options = commands(args, kwargs)
+    if _refused(data, options):
+        return frame
     var = frame.getPlotVar()
     edges, chosen = _edges(frame, options, data)
     cut, rng = options.get("Cut"), options.get("CutRange")
-    if "Efficiency" in options:
-        return _plot_efficiency(data, frame, options, edges)
+    if "Efficiency" in options or "Asymmetry" in options:
+        return _plot_ratio(data, frame, options, edges)
     keep = data.mask(cut, rng)
     values = data.column(var.GetName())[keep]
     weights = data.weights()[keep]
@@ -93,7 +95,7 @@ def plot_data(data: Any, frame: Any, args: tuple[Any, ...], kwargs: dict[str, An
             frame.getFitRangeBinW() if frame.getFitRangeNEvt() else float(np.mean(np.diff(edges)))
         )
     etype = _error_type(data, options)
-    name = str(options.get("Name", 0, "")) or _name(data, cut, rng)
+    name = str(options.get("Name", 0, "")) or _name(data, options)
     hist = from_counts(
         name,
         edges,
@@ -128,21 +130,48 @@ def plot_data(data: Any, frame: Any, args: tuple[Any, ...], kwargs: dict[str, An
     return frame
 
 
-def _plot_efficiency(data: Any, frame: Any, options: Commands, edges: Any) -> Any:
-    """``plotEffOn``: each bin's events in the category's state of index 1, of those in it
-    and in the state of index 0."""
-    from .efficiency import from_efficiency
+def _refused(data: Any, options: Commands) -> bool:
+    """``defineMutex``: errors of a kind are not to be asked for with a ratio of two counts."""
+    if "DataError" not in options or not any(
+        one in options for one in ("Asymmetry", "Efficiency")
+    ):
+        return False
+    for what in (
+        "argument DataError not allowed in this context",
+        "illegal combination of arguments and/or missing arguments",
+    ):
+        log(data, ERROR, "InputArguments",
+            f"RooAbsData::plotOn({data.GetName()}) ERROR: {what}")  # fmt: skip
+    return True
 
-    cat, var = options.get("Efficiency"), frame.getPlotVar()
+
+def _plot_ratio(data: Any, frame: Any, options: Commands, edges: Any) -> Any:
+    """``plotAsymOn`` and ``plotEffOn``: each bin's events in two kinds of state, as a ratio."""
+    from .efficiency import from_asymmetry, from_efficiency
+
+    asymmetry = "Asymmetry" in options
+    cat, var = options.get("Asymmetry" if asymmetry else "Efficiency"), frame.getPlotVar()
     keep = data.mask(options.get("Cut"), options.get("CutRange"))
     values, states = data.column(var.GetName())[keep], data.column(cat.GetName())[keep]
-    weights = data.weights()[keep]
-    counted = [np.histogram(values[states == at], bins=edges, weights=weights[states == at])[0]
-               for at in (1, 0)]  # fmt: skip
-    name = str(options.get("Name", 0, "")) or f"h_{data.GetName()}_Eff[{cat.GetName()}]"
-    hist = from_efficiency(name, edges, counted[0], counted[1],
-                           float(options.get("XErrorSize", 0, 1.0)))  # fmt: skip
-    hist.y_label = f"Efficiency of {cat.GetName()}={cat.lookupName(1)}"
+    sides = (states > 0, states < 0) if asymmetry else (states == 1, states == 0)
+
+    def filled(weights: Any) -> list[Any]:
+        return [np.histogram(values[at], bins=edges, weights=weights[at])[0] for at in sides]
+
+    weighted = _error_type(data, options) == SUMW2
+    variances = filled(data.weights_squared()[keep]) if weighted else None
+    kind = "Asym" if asymmetry else "Eff"
+    name = str(options.get("Name", 0, "")) or (
+        f"h_{data.GetName()}_{kind}[{cat.GetName()}]" + _chosen(options)
+    )
+    counts, size = filled(data.weights()[keep]), float(options.get("XErrorSize", 0, 1.0))
+    if asymmetry:
+        scale = float(options.get("Rescale", 0, 1.0))
+        hist = from_asymmetry(name, edges, *counts, size, variances, scale)
+        hist.y_label = f"Asymmetry in {cat.GetName()}"
+    else:
+        hist = from_efficiency(name, edges, *counts, size, variances)
+        hist.y_label = f"Efficiency of {cat.GetName()}={cat.lookupName(1)}"
     style(hist, options)
     frame.update_norm_vars(list(data.get()))
     frame.add_plotable(hist, str(options.get("DrawOption", 0, "P")),
@@ -150,10 +179,11 @@ def _plot_efficiency(data: Any, frame: Any, options: Commands, edges: Any) -> An
     return frame
 
 
-def _name(data: Any, cut: Any, rng: Any) -> str:
-    name = f"h_{data.GetName()}"
-    if rng:
-        name += f"_CutRange[{rng}]"
-    if cut:
-        name += f"_Cut[{cut}]"
-    return name
+def _chosen(options: Commands) -> str:
+    """What a plot's name says of the events it is of: those of a range, or passing a cut."""
+    cut, rng = options.get("Cut"), options.get("CutRange")
+    return (f"_CutRange[{rng}]" if rng else "") + (f"_Cut[{cut}]" if cut else "")
+
+
+def _name(data: Any, options: Commands) -> str:
+    return f"h_{data.GetName()}" + _chosen(options)

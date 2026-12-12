@@ -204,6 +204,15 @@ def _curve_name(
     return f"{head}_Norm[{norm}]"
 
 
+def _shifted(ys: Any, options: Commands) -> Any:
+    """``shiftCurveToZero``, where asked for: the lowest point at nought, but for the two ends,
+    the wings' own."""
+    if "ShiftToZero" not in options:
+        return ys
+    inner = ys[1:-1]
+    return np.concatenate([ys[:1], inner - inner.min(), ys[-1:]])
+
+
 def _add_curve(
     func: Any,
     frame: Any,
@@ -246,6 +255,7 @@ def _add_curve(
             wings,
             _sampling_hint(func, name, low, high),
         )
+    ys = _shifted(ys, options)
     label = _curve_name(func, nset, projected, seen.range if seen is not None else None, name)
     if seen is not None and seen.averaged:
         label += f"_DataAvg[{','.join(seen.averaged)}]"
