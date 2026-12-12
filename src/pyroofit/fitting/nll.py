@@ -376,7 +376,7 @@ def _log_binned(binned: Any, bad: list[tuple[int, float]], weights: Any) -> None
 
 def _top_node(pdf: Any, nset: frozenset[str], rng: Any) -> tuple[Any, Any, Any]:
     """What RooFit calls the density a likelihood takes the logarithm of, and its inputs' values."""
-    if not pdf.selfNormalized():
+    if pdf.divided_in_fit():
         return (
             ("norm", id(pdf)),
             lambda: pdf.normalized_origin(nset, rng),

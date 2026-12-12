@@ -330,7 +330,7 @@ class RooAddPdf(RooAbsPdf):
         are."""
         labels = [
             p.normalized_label(nset & p.dependents(), rng)
-            if not p.selfNormalized()
+            if p.divided_in_fit()
             else p.GetName()
             for p in self.pdfs
         ]
@@ -346,7 +346,7 @@ class RooAddPdf(RooAbsPdf):
         for pdf in self.pdfs:
             label = (
                 pdf.normalized_label(nset & pdf.dependents(), rng)
-                if not pdf.selfNormalized()
+                if pdf.divided_in_fit()
                 else pdf.GetName()
             )
             terms.append(
