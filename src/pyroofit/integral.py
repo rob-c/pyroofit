@@ -58,7 +58,8 @@ class RooRealIntegral(RooAbsReal):
         from .integration import announce
 
         special = getattr(self.func, "announce_once", None)
-        if self.nset and special is not None and special(self.names, self.nset, self.rng):
+        if self.nset and special is not None:
+            special(self.names, self.nset, self.rng)
             return
         with configured(self.func, self._integration_config):
             announce(self.func, self.names, self.rng, self._name)
@@ -202,6 +203,15 @@ def _explicit_config(
     return config
 
 
+def _announce_made(func: Any, names: frozenset[str], nset: Any, rng: Any) -> None:
+    """Making an integral evaluates the normalised density, to find what it is a function of -
+    and that says the normalisation integrals not made before."""
+    if hasattr(func, "announce_made"):
+        func.announce_made(names, nset, rng)
+    elif hasattr(func, "_announce_norm"):
+        func._announce_norm(nset)
+
+
 def _recursive(
     func: Any,
     names: frozenset[str],
@@ -219,9 +229,8 @@ def _recursive(
     numerical integrator when first evaluating, outermost first, and that is
     when each step says so.
     """
-    announce_norm = getattr(func, "_announce_norm", None)
-    if nset and announce_norm is not None:  # evaluated, to find what it is a function of
-        announce_norm(nset)
+    if nset:
+        _announce_made(func, frozenset(names), nset, rng)
     left = frozenset(names)
     while True:
         inner = _innermost(func, left, rng)

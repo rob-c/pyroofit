@@ -19,7 +19,7 @@ import math
 from typing import Any
 
 import numpy as np
-from pyrandom.contraction import fmuladd
+from pymaths import contraction
 
 __all__ = ["RooAbsBinning", "RooBinning", "RooRangeBinning", "RooUniformBinning"]
 
@@ -27,7 +27,7 @@ __all__ = ["RooAbsBinning", "RooBinning", "RooRangeBinning", "RooUniformBinning"
 def _uniform_edges(low: float, high: float, bins: int) -> np.ndarray[Any, Any]:
     """``RooUniformBinning::array``, its last edge the range's end and no other number: what is
     at the end is then in the last bin."""
-    edges = np.asarray(fmuladd(np.arange(bins + 1.0), (high - low) / bins, low))
+    edges = np.asarray(contraction.fmuladd(np.arange(bins + 1.0), (high - low) / bins, low))
     edges[-1] = high
     return edges
 
@@ -92,14 +92,14 @@ class RooAbsBinning:
         edges = self.array()
         return float(0.5 * (edges[index] + edges[index + 1]))
 
+    def centres(self) -> np.ndarray[Any, Any]:
+        """Every bin's centre, each worked out as :meth:`binCenter` works out one."""
+        edges = self.array()
+        return np.asarray(0.5 * (edges[1:] + edges[:-1]))
+
     def binWidth(self, index: int) -> float:
         edges = self.array()
         return float(edges[index + 1] - edges[index])
-
-    def centres(self) -> np.ndarray[Any, Any]:
-        """Every bin's centre."""
-        edges = self.array()
-        return 0.5 * (edges[1:] + edges[:-1])
 
     def widths(self) -> np.ndarray[Any, Any]:
         """Every bin's width."""
@@ -144,14 +144,14 @@ class RooUniformBinning(RooAbsBinning):
     def binCenter(self, index: int) -> float:
         """``xlo + (i + 0.5) w``, as ``RooUniformBinning`` works it out - not the edges' mean."""
         low = float(self.lowBound())
-        return fmuladd(index + 0.5, self.binWidth(index), low)
+        return contraction.fmuladd(index + 0.5, self.binWidth(index), low)
 
     def binWidth(self, index: int) -> float:
         return float((self.highBound() - self.lowBound()) / self._bins)
 
     def centres(self) -> np.ndarray[Any, Any]:
         low = float(self.lowBound())
-        return np.asarray(fmuladd(np.arange(self._bins) + 0.5, self.binWidth(0), low))
+        return np.asarray(contraction.fmuladd(np.arange(self._bins) + 0.5, self.binWidth(0), low))
 
     def widths(self) -> np.ndarray[Any, Any]:
         return np.full(self._bins, self.binWidth(0))
@@ -194,7 +194,9 @@ class RooBinning(RooAbsBinning):
         """``nbins`` equal bins' boundaries, each the mean of the ends weighed by its distances."""
         count = int(nbins)
         for i in range(count + 1):
-            self.addBoundary(fmuladd((count - i) / count, float(low), i / count * float(high)))
+            self.addBoundary(
+                contraction.fmuladd((count - i) / count, float(low), i / count * float(high))
+            )
 
     def removeBoundary(self, boundary: float) -> bool:
         """ROOT's answer, the other way round from what one expects: ``False`` if it was there."""

@@ -42,6 +42,10 @@ class RooFormulaVar(RooAbsReal):
     def compute(self, ctx: Context) -> Any:
         return self.formula.evaluate(ctx, self.actual)
 
+    def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
+        """The formula of its inputs' values for ``nset``: a density among them is normalised."""
+        return self.formula.evaluate(ctx, self.actual, nset)
+
     def printMetaArgs(self) -> str:
         return f'formula="{self._expression}" '
 

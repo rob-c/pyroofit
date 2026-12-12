@@ -20,6 +20,9 @@ from .real import Context, RooAbsReal
 
 __all__ = ["RooAbsCategory", "RooBinningCategory", "RooCategory", "RooThresholdCategory"]
 
+#: ``RooAbsCategory::invalidCategory``'s index, C++'s lowest ``int``: no state at all.
+INVALID_INDEX = -(2**31)
+
 
 class RooAbsCategory(RooAbsReal):
     """A discrete value: the index of one of its labelled states."""
@@ -97,7 +100,7 @@ class RooAbsCategory(RooAbsReal):
         return int(index) in self._states.values()
 
     def lookupIndex(self, label: str) -> int:
-        return self._states.get(str(label), -2147483648)
+        return self._states.get(str(label), INVALID_INDEX)
 
     def lookupName(self, index: int) -> str:
         return next((label for label, number in self._states.items() if number == int(index)), "")
@@ -268,7 +271,10 @@ class RooCategory(RooAbsCategory):
         return int(value) in self._states.values()
 
     def value_text(self, value: Any) -> str:
-        return f"{self.lookupName(int(value))}({int(value)})"
+        """The index as ROOT says which a category was given: ``RooCategory::evaluate`` takes
+        one that is none of its states for the first state defined."""
+        states = list(self._states.values())
+        return str(int(value) if int(value) in states else [*states, INVALID_INDEX][0])
 
     def copy_value_from(self, other: Any) -> None:
         self._index = int(other.getIndex())

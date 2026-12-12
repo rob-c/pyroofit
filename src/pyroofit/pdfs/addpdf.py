@@ -10,7 +10,13 @@ as RooFit makes them - of ``RooRecursiveFraction`` terms.
 
 Each component is normalised over the question's observables on its own,
 so the sum of normalised densities is itself one, and needs no
-normalisation of its own.
+normalisation of its own. One that lacks some of those observables is
+uniform in them.
+
+A fraction is of the events in the observables the sum is normalised over,
+unless ``fixCoefNormalization`` names the observables it is of: normalised
+over others, the fractions are then worked out anew from each component's
+share.
 """
 
 from __future__ import annotations
@@ -19,12 +25,12 @@ from typing import Any
 
 import numpy as np
 
-from ..collections import RooArgList, alternated, as_list
+from ..collections import RooArgList, RooArgSet, alternated, as_list
 from ..messages import WARNING, log
 from ..pdf import CAN_NOT_BE_EXTENDED, MUST_BE_EXTENDED, RooAbsPdf
 from ..printing import g
 from ..real import Context, RooAbsReal
-from ..selection import active
+from ..selection import active, reference
 from ..variables import real_constant
 
 
@@ -109,6 +115,52 @@ class RooAddPdf(RooAbsPdf):
 
     # -- coefficients -------------------------------------------------------------
 
+    def fixCoefNormalization(self, refCoefNorm: Any) -> None:
+        """The fractions are of the events in these variables, whatever the sum is normalised
+        over; an empty set changes nothing."""
+        names = [one.GetName() for one in as_list(refCoefNorm)]
+        if names:
+            self.setStringAttribute("ref_coef_norm", ",".join(names))
+
+    def getCoefNormalization(self) -> RooArgSet:
+        """The variables :meth:`fixCoefNormalization` named."""
+        names = (self.getStringAttribute("ref_coef_norm") or "").split(",")
+        found = {one.GetName(): one for one in self.leaves()}
+        return RooArgSet([found[name] for name in names if name in found], "!refCoefNorm")
+
+    def _reference(self) -> frozenset[str]:
+        """The variables the fractions are of - those fixed, or those a plot selects - or none."""
+        fixed = self.getStringAttribute("ref_coef_norm")
+        names = frozenset(fixed.split(",")) if fixed else reference()
+        return names & self.dependents() if names else names
+
+    def _uniform(self, index: int, names: frozenset[str]) -> float:
+        """The supplemental normalisation: the extent of those of ``names`` the sum has and the
+        component and its coefficient have not, over which the component is uniform."""
+        loose = names & self.dependents() - self.pdfs[index].dependents()
+        if loose and index < len(self.coefs):
+            loose -= self.coefs[index].dependents()
+        size = 1.0
+        for name in sorted(loose):
+            size *= _extent(self.variable(name))
+        return size
+
+    def _shared_out(self, coefs: list[Any], ctx: Context, nset: frozenset[str]) -> list[Any]:
+        """``updateCoefficients``' projection: each coefficient times its component's density of
+        the reference variables that are not among ``nset``, and their sum one again."""
+        fixed = self._reference()
+        own = nset & self.dependents()
+        if not fixed or own == fixed:
+            return coefs
+        parts = [
+            coef
+            * pdf.fraction(own & pdf.dependents(), ctx, fixed & pdf.dependents(), None)
+            / self._uniform(index, fixed - own)
+            for index, (coef, pdf) in enumerate(zip(coefs, self.pdfs, strict=True))
+        ]
+        total = sum(parts)
+        return [one / total for one in parts]
+
     def coefficients(self, ctx: Context, nset: Any = None) -> list[Any]:
         """``updateCoefficients``: each component's share of the sum."""
         if self._all_extendable:
@@ -136,7 +188,17 @@ class RooAddPdf(RooAbsPdf):
             )
 
     def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
-        """The sum - its coefficients those of the full range, then normalised within ``rng``.
+        """The sum - its coefficients those of the full range, then normalised within ``rng``."""
+        nset = frozenset(nset or ()) or self._reference()
+        coefs = self._ranged(ctx, nset, rng)
+        total: Any = 0.0
+        for index, (coef, pdf) in enumerate(zip(coefs, self.pdfs, strict=False)):
+            if active(pdf):
+                total = total + coef * pdf.value(ctx, nset, rng) / self._uniform(index, nset)
+        return total
+
+    def _ranged(self, ctx: Context, nset: frozenset[str], rng: Any) -> list[Any]:
+        """The coefficients of components normalised over ``nset`` within ``rng``.
 
         In a range RooFit projects the coefficients (``updateCoefficients``):
         each is multiplied by its component's share of ``rng`` (:meth:`_shares`),
@@ -144,22 +206,14 @@ class RooAddPdf(RooAbsPdf):
         ``rng`` - the same density as normalising the full-range sum, but
         rounded as RooFit rounds it, which a fit's last steps depend on.
         """
-        coefs = self.coefficients(ctx, nset)
-        if rng and nset:
-            coefs = [
-                c * share for c, share in zip(coefs, self._shares(ctx, nset, rng), strict=False)
-            ]
-            projected: Any = 0.0
-            for coef in coefs:
-                projected = projected + coef
-            coefs = [coef / projected for coef in coefs]
-        else:
-            rng = None if nset else rng
-        total: Any = 0.0
-        for coef, pdf in zip(coefs, self.pdfs, strict=False):
-            if active(pdf):
-                total = total + coef * pdf.value(ctx, nset, rng)
-        return total
+        coefs = self._shared_out(self.coefficients(ctx, nset), ctx, nset)
+        if not rng or not nset:
+            return coefs
+        coefs = [c * share for c, share in zip(coefs, self._shares(ctx, nset, rng), strict=False)]
+        projected: Any = 0.0
+        for coef in coefs:
+            projected = projected + coef
+        return [coef / projected for coef in coefs]
 
     def _shares(self, ctx: Context, nset: Any, rng: Any) -> list[Any]:
         """Each component's share of the range ``rng``, as RooFit's projection rounds it.
@@ -169,13 +223,15 @@ class RooAddPdf(RooAbsPdf):
         not ``I(rng) / I``, which is the same fraction a bit away. The two are
         each component's own integrals, ``rng`` taken part by part if it is
         several ranges: a product of densities over two boxes in ``x`` and
-        ``y`` is no product of its factors' integrals over the union.
+        ``y`` is no product of its factors' integrals over the union. A sum among the
+        components has its own fractions of normalised densities, so it is asked for that
+        ratio whole.
         """
         names = frozenset(nset)
         shares = []
         for pdf in self.pdfs:
             mine = names & pdf.dependents()
-            shares.append(1.0 / (pdf.integrate(mine, ctx, None) / pdf.integrate(mine, ctx, rng)))
+            shares.append(1.0 / pdf.fraction(mine, ctx, mine, None, rng) if mine else 1.0)
         return shares
 
     def compute(self, ctx: Context) -> Any:
@@ -188,19 +244,33 @@ class RooAddPdf(RooAbsPdf):
         return names
 
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
+        fixed = self._reference()
+        if fixed:
+            return self.fraction(names, ctx, fixed, rng)
         total: Any = 0.0
         for coef, pdf in zip(self.coefficients(ctx), self.pdfs, strict=False):
             total = total + coef * pdf.integrate(names, ctx, rng)
         return total
 
+    def announce_inner(self, names: frozenset[str], rng: Any) -> None:
+        """A sum's components are normalised one by one: the integral of each that has one of
+        its own, said as RooFit's copy makes it."""
+        from ..integration import announce
+
+        for pdf in self.pdfs:
+            announce(pdf, names & pdf.dependents(), rng, normalising=True)
+
     def fraction(
         self, names: frozenset[str], ctx: Context, nset: Any, rng: Any, norm_rng: Any = None
     ) -> Any:
         """A projection of the sum: what a curve draws of it, so only the terms selected."""
+        nset = frozenset(nset or ())
+        coefs = self._ranged(ctx, nset, norm_rng)
         total: Any = 0.0
-        for coef, pdf in zip(self.coefficients(ctx, nset), self.pdfs, strict=False):
+        for index, (coef, pdf) in enumerate(zip(coefs, self.pdfs, strict=False)):
             if active(pdf):
-                total = total + coef * pdf.fraction(names, ctx, nset, rng, norm_rng)
+                part = pdf.fraction(names, ctx, nset, rng, norm_rng)
+                total = total + coef * part / self._uniform(index, nset - names)
         return total
 
     def normalized_name(self, observables: Any, rng: Any = None) -> str:
@@ -299,6 +369,13 @@ class RooAddPdf(RooAbsPdf):
 
     def state_word(self) -> str:
         return "Clean"
+
+
+def _extent(var: Any) -> float:
+    """The integral of one over ``var``: its range's length, or a category's number of states."""
+    if hasattr(var, "numTypes"):
+        return float(var.numTypes())
+    return float(var.getMax() - var.getMin())
 
 
 def _arguments(args: tuple[Any, ...]) -> tuple[list[Any], list[Any], bool]:

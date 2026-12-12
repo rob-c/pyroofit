@@ -230,7 +230,7 @@ def test_a_background_averaged_over_is_a_joint_integral_of_a_term_and_a_factor(
     joint = f"SPECINT[{band}_X_px_NORM[x]]_Int[b]"
     said = [line.split("init(")[1].split(") using")[0] for line in
             capsys.readouterr().out.splitlines()]  # fmt: skip
-    assert said == [joint, alone]
+    assert said == [alone, joint, alone]
     announce(average, frozenset("x"), normalising=True)
     assert [
         part in line

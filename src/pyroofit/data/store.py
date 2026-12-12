@@ -205,11 +205,18 @@ class RooAbsData(RooPrintable, Written):
         return False
 
     def addColumn(self, func: Any, adjustRange: bool = True) -> Any:
-        """``addColumn``: a new column of ``func``'s value at every event, and its variable."""
+        """``addColumn``: a new column of ``func``'s value at every event, and its variable.
+
+        The value is the one for the data's variables: a density, or one in a formula, is
+        normalised over those it depends on.
+        """
+        from ..formula import _value_for
         from .selection import context_of
 
+        names = frozenset(one.GetName() for one in self._vars)
         values = np.broadcast_to(
-            np.asarray(func.compute(context_of(self)), dtype=np.float64), (self.numEntries(),)
+            np.asarray(_value_for(func, context_of(self), names), dtype=np.float64),
+            (self.numEntries(),),
         ).copy()
         made = (
             func.as_fundamental() if hasattr(func, "as_fundamental") else _real_copy(func, values)

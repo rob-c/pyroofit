@@ -142,7 +142,7 @@ def _announce_plot(pdf: Any, frame: Any, nset: frozenset[str], seen: Any, chosen
     integral it makes for it, of only the components ``chosen`` to be drawn."""
     from ..integration import announce
     from ..selection import selecting
-    from .projections import announce_average
+    from .projections import announce_average, announce_data
 
     plot_var = frame.getPlotVar().GetName()
     order = list(seen.projected)
@@ -161,6 +161,7 @@ def _announce_plot(pdf: Any, frame: Any, nset: frozenset[str], seen: Any, chosen
     if projected:
         with selecting(chosen):
             _announce_projection(pdf, projected, nset)
+    announce_data(pdf, seen)
 
 
 def _announce_projection(pdf: Any, projected: frozenset[str], nset: frozenset[str]) -> None:
@@ -234,7 +235,8 @@ def _add_curve(
         return projection(ctx) * scale
 
     precision = float(options.get("Precision", 0, 1e-3))
-    with selection.selecting(chosen):
+    fractions = frozenset(nset) | frozenset(seen.averaged if seen is not None else ())
+    with selection.selecting(chosen), selection.fractions_of(fractions):
         xs, ys = sample(
             curve_at,
             low,

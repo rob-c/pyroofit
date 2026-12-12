@@ -312,6 +312,12 @@ class RooAbsCollection(RooPrintable, Written):
         made._name = self._name
         return made  # type: ignore[return-value]
 
+    def without(self: _C, names: Any) -> _C:
+        """The same members but those of ``names``, under the same name."""
+        made = self._like([one for one in self._list if one.GetName() not in names])
+        made._name = self._name
+        return made  # type: ignore[return-value]
+
     def isConstant(self) -> bool:
         return all(one.isConstant() for one in self._list)
 

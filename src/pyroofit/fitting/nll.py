@@ -28,6 +28,7 @@ from ..collections import RooArgSet, as_list
 from ..real import RooAbsReal
 from .binned import binned_part, binned_terms
 from .kahan import Kahan
+from .tracing import IntegralTrace, normalised_parts
 
 __all__ = ["RooNLLVar", "create_nll"]
 
@@ -96,6 +97,7 @@ class RooNLLVar(RooAbsReal):
         #: The states of the fit's copy of the model, for the nodes that keep one (:mod:`..copies`).
         self._copies = copies
         self._announced = False
+        self._trace = IntegralTrace(pdf, self.nset, self.rng)
         #: ``applyWeightSquared``: each event counts with its weight squared, for SumW2Error.
         self._weight_squared = False
         #: What ROOT 6.40 calls the likelihood ``createNLL`` hands out - a ``RooEvaluatorWrapper``
@@ -153,13 +155,12 @@ class RooNLLVar(RooAbsReal):
                 from ..integration import announce
 
                 self._announced = True
-                told = getattr(self.pdf, "announce_compiled", None)
-                if getattr(self.pdf, "channel_terms", None) is None and not (
-                    told is not None and self.rng is None and told(self.nset)
-                ):  # else: per channel
-                    announce(self.pdf, self.nset, self.rng)
+                if getattr(self.pdf, "channel_terms", None) is None:  # else: per channel
+                    for part, over in reversed(normalised_parts(self.pdf, self.nset)):
+                        part.announce_compiled(over, self.rng)
                 for constraint in reversed(self.constraints):  # last first, as RooFit compiles
                     announce(constraint, self._constrained(constraint) & constraint.dependents())
+            self._trace.tell()
             return self._evaluate()
 
     def _constraint_sum(self) -> float:

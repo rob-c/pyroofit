@@ -228,8 +228,32 @@ def announce(
     split = _kept(pdf, nset)
     outer = _outer(split, names, nset)
     live = _live(split, names, outer, rng)
-    composites = [one for one in live if len(one[0].pdfs) > 1]
     _say_joint(pdf, live, outer, rng, named)
-    for term, part in composites:
-        _say_projection(pdf, term, part, rng, named)
-    return bool(outer or composites)
+    for term, part in live:
+        if len(term.pdfs) > 1:
+            _say_projection(pdf, term, part, rng, named)
+        elif partly(term, names - outer, rng):
+            _say_part(term, part, rng)
+    return bool(outer or any(len(term.pdfs) > 1 or partly(term, names, rng) for term, _ in live))
+
+
+def partly(term: Term, names: frozenset[str], rng: Any) -> frozenset[str]:
+    """What a factor by itself is integrated over, if that is not one."""
+    part = names & term.own
+    return part if len(term.pdfs) == 1 and not _cancels(term, part, rng) else frozenset()
+
+
+def say_together(pdf: Any, term: Term) -> None:
+    """The line of the integral that factors sharing an observable are normalised by."""
+    _say_projection(pdf, term, frozenset(), None, own_name)
+
+
+def _say_part(term: Term, part: frozenset[str], rng: Any) -> None:
+    """``f_Int[y]_Norm[x,y]``: a factor's own integral, over a part of its observables."""
+    from ..integration import announce, integral_name
+
+    pdf = term.pdfs[0]
+    special = getattr(pdf, "announce_integral", None)
+    if special is None or not special(part, term.own, rng):
+        label = f"{integral_name(pdf, part, rng)}_Norm[{','.join(sorted(term.own))}]"
+        announce(pdf, part, rng, label, inner=False)

@@ -20,6 +20,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from pymaths import contraction
 
 if TYPE_CHECKING:
     from typing import TypeAlias
@@ -81,14 +82,14 @@ class Axis:
     def numbers(self, x: Array) -> Array:
         """``binNumber``: the bin of each value, the first or last bin for one outside the range."""
         if self.uniform:
-            found = np.trunc((x - self.low) / self.width)
+            found = np.trunc((x - self.low) * (1.0 / self.width))  # RooFit rounds this way
         else:
             found = np.searchsorted(self.edges, x, side="right") - 1
         return np.clip(np.nan_to_num(found), 0, self.count - 1).astype(np.int64)
 
     def centres(self, index: Array) -> Array:
         if self.uniform:
-            return self.low + (index + 0.5) * self.width
+            return contraction.fmuladd(index + 0.5, self.width, self.low)
         return 0.5 * (self.edges[index] + self.edges[index + 1])
 
     def widths(self) -> Array:
