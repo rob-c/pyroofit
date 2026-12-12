@@ -46,7 +46,12 @@ def _say_library(pdf: Any) -> None:
 def _extended(pdf: Any, options: Commands) -> bool:
     """``interpretExtendedCmdArg``: extended if asked, or by default if the density can be."""
     if "Extended" in options:
-        return bool(options.get("Extended"))
+        asked = bool(options.get("Extended"))
+        if not asked and pdf.mustBeExtended():
+            log(pdf, ERROR, "InputArguments", "You used the Extended(false) option on a pdf where "
+                "the fit MUST be extended! The parameters are not well defined and you're getting "
+                "nonsensical results.")  # fmt: skip
+        return asked
     if pdf.canBeExtended():
         log(
             pdf,
