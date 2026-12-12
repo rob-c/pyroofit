@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from pyroofit.cmdargs import RooCmdArg
+from pyroofit.data.dataset import RooDataSet
 from pyroofit.functions import RooProduct
 from pyroofit.graphviz import graphviz
 from pyroofit.pdfs.basic import RooGaussian
@@ -42,3 +43,21 @@ def test_a_constant_is_drawn_as_the_function_root_takes_it_for() -> None:
     colours = [line.split(",")[0] for line in graphviz(top).splitlines() if "color=" in line]
     assert colours == ['"top" [ color=red', '"x" [ color=blue', '"p" [ color=red',
                        '"f" [ color=blue', '"k" [ color=red']  # fmt: skip
+
+
+def test_datas_variables_are_imported_aloud_and_a_name_is_taken_once(capsys: Any) -> None:
+    """``import(d)`` says ``x`` too, even when it is silent itself; a second ``d`` is refused."""
+    x = RooRealVar("x", "x", 0, 10)
+    data = RooDataSet("d", "d", [x])
+    w = RooWorkspace("w")
+    assert w.Import(data, RooCmdArg("Rename", "e"), RooCmdArg("Silence")) is False
+    assert w.Import(data) is False
+    assert w.Import(data) is True and w.Import(data, RooCmdArg("Rename", "e")) is True
+    error = "[#0] ERROR:ObjectHandling -- RooWorkspace::import(w) ERROR dataset with name "
+    assert capsys.readouterr().out == (
+        f"{SAID}importing RooRealVar::x\n"
+        f"{SAID}importing dataset d\n"
+        f"{SAID}importing dataset d\n{error}d already exists in workspace, import aborted\n"
+        f"{SAID}importing dataset d\n{error}e already exists in workspace, import aborted\n"
+    )
+    assert w.data("e") is not data and w.data("d").GetName() == "d"

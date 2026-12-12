@@ -168,29 +168,27 @@ class RooWorkspace(RooPrintable):
         return copy.deepcopy(top, kept)
 
     def _import_data(self, data: Any, options: Any) -> bool:
-        log(
-            self,
-            INFO,
-            "ObjectHandling",
-            f"RooWorkspace::import({self._name}) importing dataset {data.GetName()}",
-        )
-        new = options.get("Rename")
+        """A copy of ``data``, kept by its name or the one given it, and the variables it has
+        that the workspace has not - which are imported in their own right, so said even when
+        the data's own import is silent."""
+        silent = bool(options.get("Silence", 0, False))
+        new = str(options.get("Rename") or "")
+        if not silent:
+            self._say_import(f"importing dataset {data.GetName()}")
+        kept = new or data.GetName()
+        if kept in self._data:
+            log(self, ERROR, "ObjectHandling", f"RooWorkspace::import({self._name}) ERROR dataset "
+                f"with name {kept} already exists in workspace, import aborted")  # fmt: skip
+            return True
         if new:
-            log(
-                self,
-                INFO,
-                "ObjectHandling",
-                f"RooWorkSpace::import({self._name}) changing name of "
-                f"dataset from  {data.GetName()} to {new}",
-            )
-            data = _renamed(data, str(new))
+            if not silent:
+                log(self, INFO, "ObjectHandling", f"RooWorkSpace::import({self._name}) changing "
+                    f"name of dataset from  {data.GetName()} to {new}")  # fmt: skip
+            data = _renamed(data, new)
         data = _copied_data(data)
         self._data[data.GetName()] = data
         for var in data.get():
-            if var.GetName() not in self._nodes:
-                owned = var.clone(var.GetName())
-                owned.setAttribute("SnapShot_ExtRefClone")
-                self._nodes[var.GetName()] = owned
+            self._take_in(var.clone(var.GetName()), False)
         return False
 
     # -- the factory --------------------------------------------------------------
