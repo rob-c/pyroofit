@@ -41,42 +41,48 @@ class Result(NamedTuple):
     evaluations: int
 
 
-def _values(func: Integrand, nodes: tuple[float, ...], a: float, b: float) -> tuple[Any, ...]:
+def _values(func: Integrand, nodes: tuple[float, ...], a: Any, b: Any) -> tuple[Any, ...]:
+    """The integrand at the rule's points, along a last axis - of each interval, if several."""
     center, half = 0.5 * (a + b), 0.5 * (b - a)
     order = [*range(1, len(nodes) - 1, 2), *range(0, len(nodes) - 1, 2)]
     points = [center]
     for index in order:
         offset = half * nodes[index]
         points.extend((center - offset, center + offset))
-    values = np.broadcast_to(np.asarray(func(np.array(points)), dtype=float), (len(points),))
-    left, right = np.empty(len(order)), np.empty(len(order))
+    where = np.stack(points, axis=-1)
+    values = np.broadcast_to(np.asarray(func(where), dtype=float), where.shape)
+    if values.ndim == 1:
+        values = values.tolist()  # one interval's sums are made faster in Python's own numbers
+    else:
+        values = np.moveaxis(values, -1, 0)
+    left, right = [0.0] * len(order), [0.0] * len(order)
     for at, index in enumerate(order):
-        left[index], right[index] = values[2 * at + 1 : 2 * at + 3]
-    return float(values[0]), left, right, half
+        left[index], right[index] = values[2 * at + 1], values[2 * at + 2]
+    return values[0], left, right, half
 
 
-def _sums(center: float, left: Any, right: Any, gauss: Any, kronrod: Any) -> tuple[float, ...]:
+def _sums(center: Any, left: Any, right: Any, gauss: Any, kronrod: Any) -> tuple[Any, ...]:
     n = len(kronrod)
     small = center * gauss[-1] if n % 2 == 0 else 0.0
     large = center * kronrod[-1]
     absolute = abs(large)
     for j in range((n - 1) // 2):
         index = 2 * j + 1
-        both = float(left[index]) + float(right[index])
-        small += gauss[j] * both
-        large += kronrod[index] * both
-        absolute += kronrod[index] * (abs(float(left[index])) + abs(float(right[index])))
+        both = left[index] + right[index]
+        small = small + gauss[j] * both
+        large = large + kronrod[index] * both
+        absolute = absolute + kronrod[index] * (abs(left[index]) + abs(right[index]))
     for index in range(0, n - 1, 2):
-        large += kronrod[index] * (float(left[index]) + float(right[index]))
-        absolute += kronrod[index] * (abs(float(left[index])) + abs(float(right[index])))
+        large = large + kronrod[index] * (left[index] + right[index])
+        absolute = absolute + kronrod[index] * (abs(left[index]) + abs(right[index]))
     return small, large, absolute
 
 
-def _deviation(center: float, left: Any, right: Any, weights: Any, mean: float) -> float:
+def _deviation(center: Any, left: Any, right: Any, weights: Any, mean: Any) -> Any:
     found = weights[-1] * abs(center - mean)
     for index in range(len(weights) - 1):
-        found += weights[index] * (abs(float(left[index]) - mean) + abs(float(right[index]) - mean))
-    return float(found)
+        found = found + weights[index] * (abs(left[index] - mean) + abs(right[index] - mean))
+    return found
 
 
 def _error(error: float, absolute: float, deviation: float) -> float:
@@ -91,13 +97,34 @@ def _error(error: float, absolute: float, deviation: float) -> float:
 
 def rule(func: Integrand, a: float, b: float, points: int = 21) -> Estimate:
     """One embedded rule, with every addition in the order used by ROOT's qk routines."""
+    value, error, absolute, deviation = _rule(func, a, b, points)
+    return Estimate(value, _error(error, absolute, deviation), absolute, deviation)
+
+
+def _rule(func: Integrand, a: Any, b: Any, points: int) -> tuple[Any, ...]:
+    """The rule's value, its difference from the Gauss rule's and the two absolute integrals."""
     nodes, gauss, kronrod = RULES[points]
     center, left, right, half = _values(func, nodes, a, b)
     small, large, absolute = _sums(center, left, right, gauss, kronrod)
     deviation = _deviation(center, left, right, kronrod, large * 0.5) * abs(half)
-    error = (large - small) * half
-    absolute *= abs(half)
-    return Estimate(large * half, _error(error, absolute, deviation), absolute, deviation)
+    return large * half, (large - small) * half, absolute * abs(half), deviation
+
+
+def rules(
+    func: Integrand, a: Any, b: Any, eps_abs: float, eps_rel: float, points: int = 21
+) -> tuple[Any, Any]:
+    """One rule over each of many intervals - ``func`` is asked for all their points at once, along
+    a last axis - and which of them are accurate enough to be :func:`integrate`'s answer."""
+    value, error, absolute, deviation = _rule(func, a, b, points)
+    error = np.abs(error)
+    with np.errstate(all="ignore"):
+        scaled = deviation * np.minimum(1.0, np.power(200 * error / deviation, 1.5))
+    error = np.where((deviation != 0) & (error != 0), scaled, error)
+    floor = 50 * EPSILON * absolute
+    error = np.where(absolute > MINIMUM / (50 * EPSILON), np.maximum(error, floor), error)
+    tolerance = np.maximum(eps_abs, eps_rel * np.abs(value))
+    converged = (error <= tolerance) & (error != deviation) | (error == 0)
+    return np.asarray(value), converged | ((error <= floor) & (error > tolerance))
 
 
 class _Regions:

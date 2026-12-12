@@ -14,7 +14,8 @@ from ..pdf import RooAbsPdf
 
 #: Allocation and graph-walk bookkeeping is rebuilt when ROOT reopens a model.
 ARG_TRANSIENT = frozenset({"_serial", "_configuration_version", "_walk_cache", "_dependents_cache",
-                           "_last_integral", "_value_cache", "_unsaid"})  # fmt: skip
+                           "_last_integral", "_value_cache", "_unsaid", "_connected_cache",
+                           "_choices_cache"})  # fmt: skip
 #: ROOT declares its normalisation context and private generator configuration transient.
 PDF_TRANSIENT = frozenset({"_last_norm", "_norm_cache", "_norms_made", "_num_gen_config",
                            "_projections"})  # fmt: skip

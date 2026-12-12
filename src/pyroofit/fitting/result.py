@@ -55,8 +55,9 @@ def _global_cc(cov: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
 
 
 def _constants(minimizer: Any) -> RooArgList:
-    """Copies of the parameters held constant in the fit."""
-    return RooArgList([p.clone(p.GetName()) for p in minimizer.all_params if p.isConstant()])
+    """Copies of the parameters held constant in the fit - as Minuit holds any category."""
+    held = [p for p in minimizer.all_params if p.isConstant()] + minimizer.categories
+    return RooArgList([p.clone(p.GetName()) for p in sorted(held, key=lambda p: p.GetName())])
 
 
 def _floating_covariance(minimizer: Any) -> np.ndarray[Any, Any]:
@@ -469,6 +470,9 @@ class RooFitResult(RooPrintable, Written):
             f"{indent}  --------------------  ------------\n"
         )
         for par in self._const:
-            value = f"{par.getVal():12.4e}" if par.InheritsFrom("RooRealVar") else par.printValue()
-            text += f"{indent}  {par.GetName():>20}  {value:>12}\n"
+            if par.InheritsFrom("RooRealVar"):
+                value = f"{par.getVal():12.4e}"
+            else:  # the column's width pads the first thing printed, which is the state's name
+                value = par.printValue().replace(par.getLabel(), f"{par.getLabel():>12}", 1)
+            text += f"{indent}  {par.GetName():>20}  {value}\n"
         return text + "\n"

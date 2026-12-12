@@ -228,6 +228,10 @@ class RooAbsPdf(RooAbsReal):
         names = frozenset(one.GetName() for one in as_list(observables)) & self.dependents()
         return f"{self._name}_over_{integral_name(self, names, rng)}"
 
+    def getCorrection(self) -> float:
+        """What a likelihood adds for the density's own sake - a choice's number of parameters."""
+        return 0.0
+
     # -- extended densities -------------------------------------------------------
 
     def extendMode(self) -> int:
@@ -253,11 +257,20 @@ class RooAbsPdf(RooAbsReal):
     def expectedEvents(self, nset: Any = None) -> float:
         return self.expected(names_in(nset) or frozenset())
 
-    def extendedTerm(self, observed: float, expected: float, sumw2: float = 0.0) -> float:
-        """``RooAbsPdf::extendedTerm``: the Poisson term of an extended likelihood."""
+    def extendedTerm(
+        self, observed: float, expected: float, sumw2: float = 0.0, doOffset: bool = False
+    ) -> float:
+        """``RooAbsPdf::extendedTerm``: the Poisson term of an extended likelihood - with
+        ``doOffset``, less what it is when the events expected are those observed."""
         if abs(expected) < 1e-10 and abs(observed) < 1e-10:
             return 0.0
-        extra = fmuladd(-observed, math.log(expected), expected) if expected > 0 else math.nan
+        if expected <= 0:
+            extra = math.nan
+        elif doOffset:
+            ratio = math.log(expected) - math.log(observed)
+            extra = (expected - observed) - observed * ratio
+        else:
+            extra = fmuladd(-observed, math.log(expected), expected)
         if sumw2 != 0.0:
             extra *= sumw2 / observed
         return extra

@@ -11,6 +11,7 @@ Its empty bins count too.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -36,8 +37,21 @@ def binned_part(pdf: Any) -> Any:
     return None
 
 
+def _poisson(expected: float, count: float, offset: bool) -> float:
+    """``MathFuncs::nll``: a bin's ``-log(Poisson)`` - less, with ``Offset("bin")``, what it is
+    for an expectation of exactly ``count``, which for an empty bin ROOT works out as NaN."""
+    if abs(expected) < 1e-10 and abs(count) < 1e-10:
+        return 0.0
+    if not offset:
+        return expected - count * float(libm.log(expected)) + log_gamma(count + 1.0)
+    if count == 0:
+        return math.nan
+    ratio = float(libm.log(expected)) - float(libm.log(count))
+    return expected - count - count * ratio
+
+
 def binned_terms(
-    binned: Any, columns: dict[str, Any], weights: Any
+    binned: Any, columns: dict[str, Any], weights: Any, offset: bool = False
 ) -> tuple[Kahan, float, list[tuple[int, float]]]:
     """The bins' Poisson terms and their events: the sum, the events, and the bins - with their
     events - that had events but no expectation, which RooFit leaves out of the sum and logs as
@@ -53,10 +67,6 @@ def binned_terms(
         if m <= 0 and n > 0:
             bad.append((index, n))
             continue
-        if abs(m) < 1e-10 and abs(n) < 1e-10:
-            total.add(0.0)  # Poisson(0|0): nothing, added all the same, as the kernel adds it
-            events.add(n)
-            continue
-        total.add(m - n * float(libm.log(m)) + log_gamma(n + 1.0))
+        total.add(_poisson(m, n, offset))  # Poisson(0|0) is nothing, added all the same
         events.add(n)
     return total, events.total, bad

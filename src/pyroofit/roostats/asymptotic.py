@@ -125,7 +125,7 @@ def _minimum(nll: Any) -> float:
     result = minim.save()
     if NLLOffsetMode() != "initial":
         return float(result.minNll())
-    return float(nll.getVal()) + float(getattr(nll, "_offset_value", 0.0))  # the offset hidden
+    return float(nll.getVal())  # whole, whatever the offset
 
 
 def make_asimov_data(data: Any, model: Any, values: Any, globals_out: Any, gen_poi: Any = None
