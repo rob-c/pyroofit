@@ -201,9 +201,11 @@ class RooAddPdf(RooAbsPdf):
     def fraction(
         self, names: frozenset[str], ctx: Context, nset: Any, rng: Any, norm_rng: Any = None
     ) -> Any:
+        """A projection of the sum: what a curve draws of it, so only the terms selected."""
         total: Any = 0.0
         for coef, pdf in zip(self.coefficients(ctx, nset), self.pdfs, strict=False):
-            total = total + coef * pdf.fraction(names, ctx, nset, rng, norm_rng)
+            if active(pdf):
+                total = total + coef * pdf.fraction(names, ctx, nset, rng, norm_rng)
         return total
 
     def normalized_name(self, observables: Any, rng: Any = None) -> str:

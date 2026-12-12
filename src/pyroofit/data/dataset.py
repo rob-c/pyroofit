@@ -222,7 +222,10 @@ class RooDataSet(RooAbsData):
     def merge(self, *others: Any) -> bool:
         """``merge(d2, ...)``: the columns of other datasets of as many events added beside
         this one's, a variable it has already kept as it is - ``True`` when they are not of
-        one length, as ROOT's says it failed."""
+        one length, as ROOT's says it failed.
+
+        The events of a weighted dataset count one each from then on, the weight's name still
+        printed: ROOT merges into a store made anew, which it does not tell of the weight."""
         if any(other.numEntries() != self.numEntries() for other in others):
             log(self, ERROR, "InputArguments",
                 f"RooDataSet::merge({self._name}) ERROR: datasets have different size")  # fmt: skip
@@ -232,6 +235,7 @@ class RooDataSet(RooAbsData):
                 if self._vars.find(one.GetName()) is None:
                     self._vars.add(one.clone(one.GetName()) if one.isFundamental() else one)
                     self._columns[one.GetName()] = other.column(one.GetName()).copy()
+        self._weights = self._sumw2 = None
         return False
 
     def write(self, stream: Any) -> bool:
