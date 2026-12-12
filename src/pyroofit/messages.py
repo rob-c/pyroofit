@@ -302,6 +302,12 @@ def service() -> RooMsgService:
     return SERVICE
 
 
+def debugging(topic: str) -> bool:
+    """Whether a stream takes ``DEBUG`` messages on ``topic``: asked before working out what a
+    trace would say, which costs more than all the rest of what it traces."""
+    return any(one.minLevel <= DEBUG and one.topic & TOPICS[topic] for one in SERVICE._streams)
+
+
 def log_plain(obj: Any, level: int, topic: str, text: str) -> None:
     """``ooccoutW(obj, topic) << text``: to the stream that takes it, without the prefix."""
     found = SERVICE.activeStream(obj, TOPICS[topic], level)

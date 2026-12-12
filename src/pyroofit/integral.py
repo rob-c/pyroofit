@@ -15,7 +15,7 @@ import numpy as np
 
 from .binning import RooRangeBinning
 from .cmdargs import RooCmdArg, commands
-from .collections import as_list
+from .collections import RooArgSet, as_list
 from .integration import closed_names, integral_name
 from .integratorconfig import configured
 from .messages import DEBUG, INFO, log
@@ -40,7 +40,7 @@ class RooRealIntegral(RooAbsReal):
     ) -> None:
         name = integral_name(func, names, rng)
         if nset:
-            order = [one.GetName() for one in func.leaves() if one.GetName() in nset]
+            order = sorted(one.GetName() for one in func.leaves() if one.GetName() in nset)
             name += f"_Norm[{','.join(order)}]"
         super().__init__(name, f"Integral of {func.GetTitle()}")
         self.func = self._proxy("!func", func)
@@ -120,6 +120,11 @@ class RooRealIntegral(RooAbsReal):
     def _factorised(self) -> list[Any]:
         """The variables integrated over that the function does not depend on: each is a width."""
         return [one for one in self._others if one.GetName() not in self.func.dependents()]
+
+    def getVariables(self, stripDisconnected: bool = True) -> RooArgSet:
+        """The variables the integral's value depends on: those integrated over only shape it."""
+        found = super().getVariables(stripDisconnected)
+        return found.without(self.names) if stripDisconnected else found
 
     def compute(self, ctx: Context) -> Any:
         with configured(self.func, self._integration_config):

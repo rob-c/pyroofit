@@ -35,12 +35,57 @@ def _by_name(row: Any) -> dict[str, Any]:
     return {one.GetName(): one for one in as_list(row) if hasattr(one, "GetName")}
 
 
+def _held_by(one: Any, source: RooAbsData) -> np.ndarray[Any, Any]:
+    """A copy of the column of the dataset ``source`` that ``one`` takes its values from."""
+    return np.array(_column_of(source, one.GetName()))
+
+
 def _column_of(source: Any, name: str) -> np.ndarray[Any, Any]:
     """A tree's or a dataset's column ``name``, as floats."""
     if isinstance(source, RooAbsData):
         return np.asarray(source.column(name), dtype=np.float64)
     tree = getattr(source, "_xrd", source)
     return np.asarray(tree.arrays([name])[name], dtype=np.float64)
+
+
+#: The leaves a ``RooRealVar`` reads through a buffer of their own type, and a ``RooCategory``.
+#: A category knows no ``Bool_t``: its table spells that ``Boolt_``.
+TO_DOUBLE = frozenset({"Float_t", "Int_t", "UChar_t", "Bool_t", "Char_t", "UInt_t", "Long64_t",
+                       "ULong64_t", "Short_t", "UShort_t"})
+TO_INT = TO_DOUBLE - {"Int_t", "Bool_t"} | {"Double_t"}
+
+
+def _attached(one: Any, source: Any) -> np.ndarray[Any, Any]:
+    """``attachToTree``: the column of the tree ``source`` the variable ``one`` reads, and
+    ROOT's word on its type where that is not the variable's own."""
+    name = one.GetName()
+    find = getattr(source, "GetBranch", lambda name: None)
+    if isinstance(one, RooAbsCategory):
+        return _attached_category(one, source, name if find(name) else f"{name}_idx")
+    kind = _leaf_type(find(name))
+    if kind in TO_DOUBLE:
+        log(one, INFO, "DataHandling", f"RooAbsReal::attachToTree({name}) TTree {kind} branch "
+            f"{name} will be converted to double precision.")  # fmt: skip
+    return _column_of(source, name)
+
+
+def _attached_category(one: Any, source: Any, name: str) -> np.ndarray[Any, Any]:
+    """A category's column: the branch of its name, or of that and ``_idx``."""
+    if not hasattr(source, "GetBranch"):
+        return np.trunc(_column_of(source, one.GetName()))
+    kind = _leaf_type(source.GetBranch(name))
+    if kind in TO_INT:
+        log(one, INFO, "DataHandling", f"RooAbsCategory::attachToTree({one.GetName()}) TTree "
+            f'{kind} branch "{name}" will be converted to int.')  # fmt: skip
+    if kind == "Bool_t":
+        log(one, ERROR, "InputArguments", f"RooAbsCategory::attachToTree({one.GetName()}) data "
+            "type Bool_t is not supported.")  # fmt: skip
+        return np.full(source.GetEntries(), float(one.getIndex()))
+    return np.trunc(_column_of(source, name))
+
+
+def _leaf_type(branch: Any) -> str:
+    return str(branch.GetListOfLeaves().At(0).GetTypeName()) if branch else ""
 
 
 def _observables_from(
@@ -141,18 +186,14 @@ class RooDataSet(RooAbsData):
 
     def _import(self, source: Any, weight: str) -> None:
         """Take in a tree's or a dataset's events, skipping those a variable cannot hold."""
-        n = (
-            source.numEntries()
-            if isinstance(source, RooAbsData)
-            else len(getattr(source, "_xrd", source))
-        )
-        columns = {one.GetName(): _column_of(source, one.GetName()) for one in self._vars}
-        keep = np.ones(n, dtype=bool)
         if isinstance(source, RooAbsData):
+            self._columns = {one.GetName(): _held_by(one, source) for one in self._vars}
             self._titled_after(source)
+            keep = np.ones(source.numEntries(), dtype=bool)
         else:
-            keep = self._accommodated(columns, n)
-        self._columns = {k: v[keep] for k, v in columns.items()}
+            columns = {one.GetName(): _attached(one, source) for one in self._vars}
+            keep = self._accommodated(columns, len(getattr(source, "_xrd", source)))
+            self._columns = {k: v[keep] for k, v in columns.items()}
         if weight:
             wsource = (
                 source.weights()

@@ -105,12 +105,12 @@ def romberg(
     h = [1.0]
     s: list[Any] = []
     saved: Any = 0.0
+    done = _Settled()
     for j in range(1, settings.max_steps + 1):
         saved = (_trapezoids if trapezoid else _midpoints)(func, saved, j, low, high)
         s.append(saved)
-        found = _romberg_stop(j, h, s, settings, eps_abs, eps_rel, high - low)
-        if found is not None:
-            return found
+        if done.all_by(*_romberg_stop(j, h, s, settings, eps_abs, eps_rel, high - low)):
+            return done.values
         h.append(h[-1] / 4.0 if trapezoid else h[-1] / 9.0)
     log(
         None,
@@ -119,7 +119,28 @@ def romberg(
         f"RooRombergIntegrator::integral: integral of {name} over "
         f"range ({low:g},{high:g}) did not converge after {settings.max_steps} steps",
     )
-    return s[-1]
+    done.all_by(s[-1], True)
+    return done.values
+
+
+class _Settled:
+    """The integrals made side by side that have converged, each with its value when it did.
+
+    ROOT integrates for one event at a time and stops when that integral has converged; a
+    refinement made for the sake of another event's would change its last digits.
+    """
+
+    def __init__(self) -> None:
+        self.values: Any = None
+        self._done: Any = False
+
+    def all_by(self, values: Any, stops: Any) -> bool:
+        """Take the ``values`` of those that stop now; whether every one has."""
+        if not np.any(stops):
+            return False
+        self.values = values if self.values is None else np.where(self._done, self.values, values)
+        self._done = self._done | stops
+        return bool(np.all(self._done))
 
 
 def _romberg_stop(
@@ -130,18 +151,22 @@ def _romberg_stop(
     eps_abs: float,
     eps_rel: float,
     width: Any,
-) -> Any:
+) -> tuple[Any, Any]:
+    """The estimate after ``step`` refinements, and whether - for each integral - it will do."""
+    if settings.fix_steps > 0:
+        value, stops = s[-1], step == settings.fix_steps
+    elif step < N_POINTS:
+        value, stops = s[-1], False
+    else:
+        value, error = _extrapolate(h, s) if settings.extrapolate else (s[-1], s[-1] - s[-2])
+        stops = np.abs(error) <= np.maximum(eps_rel * np.abs(value), eps_abs)
     # ROOT checks the current estimate against this signed threshold, even
     # though its source loops over all earlier refinements.
-    if step >= settings.min_steps and np.all(s[-1] < eps_abs / width):
-        return np.zeros_like(s[-1])
-    if settings.fix_steps > 0:
-        return s[-1] if step == settings.fix_steps else None
-    if step < N_POINTS:
-        return None
-    value, error = _extrapolate(h, s) if settings.extrapolate else (s[-1], s[-1] - s[-2])
-    bound = np.maximum(eps_rel * np.abs(value), eps_abs)
-    return value if np.all(np.abs(error) <= bound) else None
+    if step >= settings.min_steps:
+        nothing = s[-1] < eps_abs / width
+        if np.any(nothing):
+            return np.where(nothing, 0.0, value), nothing | stops
+    return value, stops
 
 
 def _inverted(func: Integrand) -> Integrand:

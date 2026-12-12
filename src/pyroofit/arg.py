@@ -25,6 +25,7 @@ from typing import Any
 
 from . import cout
 from .collections import RooArgList, RooArgSet, as_list
+from .messages import DEBUG, debugging, log
 from .persisting import Written
 from .printing import (
     RooPrintable,
@@ -176,9 +177,27 @@ class RooAbsArg(RooPrintable, Written):
 
     # -- inputs -------------------------------------------------------------------
 
+    def _linked(self, inputs: list[Proxy], made: Any = None) -> None:
+        """``RooAbsArg::addServer``'s trace: each node these ``inputs`` make one of this node's
+        servers - or of a copy's, ``made`` - for who follows how a model is put together."""
+        if not debugging("LinkStateMgmt"):
+            return
+        for proxy in inputs:
+            for one in proxy.args():
+                log(self, DEBUG, "LinkStateMgmt", f"RooAbsArg::addServer({address(made or self)},"
+                    f"{self.GetName()}): adding server {one.GetName()}({address(one)}) for "
+                    f"{'shape' if proxy.shape else 'value '}")  # fmt: skip
+
+    def _copied_links(self, made: Any) -> None:
+        """``made``, a copy, takes its servers from the list of them, and then those it has a
+        proxy of their own for once more."""
+        own = [proxy for proxy in self._proxies if not proxy.many]
+        self._linked([Proxy("", self.servers(), many=True), *own], made)
+
     def _proxy(self, name: str, target: Any, shape: bool = False) -> Any:
         """Declare one input called ``name``; the argument itself is returned."""
         self._proxies.append(Proxy(name, target, False, shape))
+        self._linked(self._proxies[-1:])
         graph_changed()
         return target
 
@@ -186,6 +205,7 @@ class RooAbsArg(RooPrintable, Written):
         """Declare a list of inputs called ``name``."""
         made = RooArgList(as_list(targets))
         self._proxies.append(Proxy(name, made, True))
+        self._linked(self._proxies[-1:])
         graph_changed()
         return made
 
@@ -399,6 +419,7 @@ class RooAbsArg(RooPrintable, Written):
         made._proxies = [Proxy(p.name, p.target, p.many, p.shape) for p in self._proxies]
         made._attributes = set(self._attributes)
         made._strings = dict(self._strings)
+        self._copied_links(made)
         made._copy_state(self)
         made._copy_constructed()
         if newname:
@@ -411,6 +432,7 @@ class RooAbsArg(RooPrintable, Written):
     def __deepcopy__(self, memo: dict[int, Any]) -> Any:
         made = self.__class__.__new__(self.__class__)
         memo[id(self)] = made  # before its inputs: a node may be reached again through them
+        self._copied_links(made)
         made.__dict__.update(copy.deepcopy(self.__dict__, memo))
         made._copy_constructed()
         return made
