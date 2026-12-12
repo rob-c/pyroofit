@@ -209,10 +209,12 @@ class RooBernstein(RooAbsPdf):
         return self.x.getMin(self._reference), self.x.getMax(self._reference)
 
     def compute(self, ctx: Context) -> Any:
-        """``evaluate()``: the coefficients times the basis polynomials of ``x``."""
+        """``evaluate()`` - or, for a likelihood's events, ``computeBernstein``'s rounding -
+        the coefficients times the basis polynomials of ``x``."""
         coefs = [c.compute(ctx) for c in self.coefs]
         low, high = self._basis()
-        return mf.bernstein(coefs, np.asarray(self.x.compute(ctx), dtype=np.float64), low, high)
+        formula = mf.bernstein_events if kernels.active() else mf.bernstein
+        return formula(coefs, np.asarray(self.x.compute(ctx), dtype=np.float64), low, high)
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return frozenset([self.x.GetName()]) & names

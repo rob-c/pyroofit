@@ -16,6 +16,7 @@ __all__ = ["MODULES", "members"]
 
 #: Each module, and the names of RooStats it defines.
 MODULES: dict[str, list[str]] = {
+    "bernstein": ["BernsteinCorrection"],
     "belt": ["AcceptanceRegion", "ConfidenceBelt", "PointSetInterval"],
     "neyman": ["FeldmanCousins", "NeymanConstruction"],
     "nuisance": ["NuisanceParametersSampler"],

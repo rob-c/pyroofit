@@ -12,6 +12,7 @@ import math
 from typing import Any
 
 import numpy as np
+from pyrandom.contraction import fmuladd
 
 from pyroofit._random import libm
 
@@ -26,6 +27,7 @@ __all__ = [
     "chebychev",
     "chebychev_integral",
     "bernstein",
+    "bernstein_events",
     "bernstein_integral",
     "binomial",
     "cb_shape",
@@ -169,7 +171,8 @@ def bernstein(coefs: list[Array], x: Array, low: float, high: float) -> Array:
     """``bernstein``: the coefficients times the Bernstein polynomials of ``x``, mapped onto [0, 1].
 
     RooFit's own recurrence - Horner's rule for the general degree, and the
-    expanded quadratic for two - so a density's value is its bits.
+    expanded quadratic for two - so a density's value is its bits: the sums
+    are rounded as the machine's compiler rounds them, once where it fuses.
     """
     scaled = (x - low) / (high - low)
     degree = len(coefs) - 1
@@ -178,20 +181,46 @@ def bernstein(coefs: list[Array], x: Array, low: float, high: float) -> Array:
     if degree == 0:
         return np.broadcast_to(coefs[0], np.shape(scaled))
     if degree == 1:
-        a0 = coefs[0]
-        return (coefs[1] - a0) * scaled + a0
+        return fmuladd(coefs[1] - coefs[0], scaled, coefs[0])
     if degree == 2:
         a0 = coefs[0]
         a1 = 2 * (coefs[1] - a0)
         a2 = coefs[2] - a1 - a0
-        return (a2 * scaled + a1) * scaled + a0
+        return fmuladd(fmuladd(a2, scaled, a1), scaled, a0)
     t = scaled
     s = 1.0 - scaled
     result = coefs[0] * s
     for i in range(1, degree):
-        result = (result + t * binomial(degree, i) * coefs[i]) * s
+        result = fmuladd(t * binomial(degree, i), coefs[i], result) * s
         t = t * scaled
-    return result + t * coefs[degree]
+    return fmuladd(t, coefs[degree], result)
+
+
+def bernstein_events(coefs: list[Array], x: Array, low: float, high: float) -> Array:
+    """``computeBernstein``: the same polynomial as a likelihood evaluates it for its events.
+
+    RooBatchCompute sums the terms in order, each power of ``t`` had from the last by a
+    product and each of ``1 - t`` by dividing the highest down, where :func:`bernstein`
+    nests them: the two agree to the last digit or so, and a fit follows the digit.
+    """
+    t = (x - low) / (high - low)
+    rest = 1.0 - t
+    degree = len(coefs) - 1
+    falling: Array = np.ones_like(t)
+    for _ in range(degree // 2):
+        falling = falling * (rest * rest)
+    if degree % 2:
+        falling = falling * rest
+    rising: Array = np.ones_like(t)
+    total: Array = np.zeros_like(t)
+    many = 1.0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        inverse = 1.0 / rest
+        for k, c in enumerate(coefs):
+            total = fmuladd(c * many * rising, falling, total)
+            rising, falling = rising * t, falling * inverse
+            many = many * (degree - k) / (k + 1)
+    return total
 
 
 def bernstein_integral(
@@ -211,7 +240,8 @@ def bernstein_integral(
         term: Array = 0.0
         for j in range(i, degree + 1):
             weight = (-1.0) ** (j - i) * binomial(degree, j) * binomial(j, i)
-            term = term + weight * (hi ** (j + 1.0) - lo ** (j + 1.0)) / (j + 1.0)
+            power = hi ** (j + 1.0) - lo ** (j + 1.0)
+            term = fmuladd(weight * power, 1.0 / (j + 1.0), term)
         total = total + term * coefs[i]
     return total * width
 

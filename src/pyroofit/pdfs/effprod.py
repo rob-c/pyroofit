@@ -9,6 +9,8 @@ number below the efficiency keeps it.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from ..generation.contexts import Context, context_for
@@ -30,11 +32,40 @@ class RooEffProd(RooAbsPdf):
         super().__init__(name, title)
         self.pdf = self._proxy("pdf", inPdf)
         self.eff = self._proxy("eff", inEff)
+        #: The normalisation set in force, and its range: see :meth:`_normalising`.
+        self._over: tuple[frozenset[str], Any] = (frozenset(), None)
 
     def compute(self, ctx: Values) -> Any:
-        """The efficiency times the density - unnormalised, where RooFit's proxy hands it over
-        normalised: by a constant, which the product's own normalisation takes out again."""
-        return self.eff.compute(ctx) * self.pdf.compute(ctx)
+        """The efficiency times the density, each density among them normalised over what the
+        product is being normalised over, if it is."""
+        over, rng = self._over
+        return self.eff.value(ctx, over, rng) * self.pdf.value(ctx, over, rng)
+
+    def value(self, ctx: Values, nset: Any = None, rng: Any = None) -> Any:
+        with self._normalising(nset, rng):
+            return super().value(ctx, nset, rng)
+
+    def norm(self, ctx: Values, nset: Any, rng: Any = None) -> Any:
+        with self._normalising(nset, rng):
+            return super().norm(ctx, nset, rng)
+
+    def fraction(self, names: frozenset[str], ctx: Values, nset: Any, rng: Any,
+                 norm_rng: Any = None) -> Any:  # fmt: skip
+        with self._normalising(nset, norm_rng):
+            return super().fraction(names, ctx, nset, rng, norm_rng)
+
+    @contextmanager
+    def _normalising(self, nset: Any, rng: Any) -> Iterator[None]:
+        """RooFit's proxies hand the density over normalised, when the product has a normalisation
+        set, and the efficiency too when it is a density itself, as ``BernsteinCorrection``'s is.
+        That is a constant, which the product's own integral takes out again - but that
+        integral is numerical, and stops when it has changed by less than a fixed amount: an
+        integrand of another scale stops it at another step, and a fit follows."""
+        before, self._over = self._over, (frozenset(nset or ()), rng)
+        try:
+            yield
+        finally:
+            self._over = before
 
     def gen_context(self, names: frozenset[str]) -> Any:
         return EfficiencyContext(self, names)
