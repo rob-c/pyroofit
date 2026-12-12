@@ -34,6 +34,9 @@ __all__ = ["Context", "RooAbsReal", "value_of"]
 #: A context: variable names to their values - a number, or an array of one per event.
 Context = dict[str, Any]
 
+#: The moments with names of their own: the order, whether about the mean, and whether rooted.
+MOMENTS = {"mean": (1,), "sigma": (2, True, True)}
+
 
 def value_of(result: Any) -> float:
     """A computed value as a plain float."""
@@ -210,6 +213,31 @@ class RooAbsReal(RooAbsArg):
         from .integration import integral
 
         return integral(self, frozenset(names), ctx, rng)
+
+    def isBinnedDistribution(self, obs: Any = None) -> bool:
+        """Whether the value is a histogram's in the variables ``obs``: not, for most functions."""
+        return False
+
+    def moment(self, obs: Any, *args: Any) -> Any:
+        """``moment(obs, [normObs], order, central, takeRoot)``: a moment over ``obs`` as a
+        function of the rest (:mod:`.funcmoments`)."""
+        from .funcmoments import make_moment
+
+        if args and not isinstance(args[0], int):
+            return make_moment(self, obs, *args[:4])
+        return make_moment(self, obs, None, *args)
+
+    def __getattr__(self, name: str) -> Any:
+        """``mean(obs)`` and ``sigma(obs)``, the first moment and the root of the variance, for a
+        class without parameters of those names: a Gaussian's hide them, as they do in C++."""
+        if name in MOMENTS:
+            return lambda obs, nset=None: self.moment(obs, nset, *MOMENTS[name])
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+
+    def value_over(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
+        """The value as a density that normalises itself over ``nset`` gives it: the value, for
+        a function that does not."""
+        return self.compute(ctx)
 
     def derivative(self, obs: Any, *args: Any) -> Any:
         """``derivative(obs, [normSet], order=1, eps=0.001)``: a :class:`~.derivative.RooDerivative`

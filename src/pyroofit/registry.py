@@ -49,6 +49,7 @@ MODULES = {
     "pdfs.addmodel": ["RooAddModel"],
     "pdfs.addpdf": ["RooAddPdf", "RooRecursiveFraction"],
     "pdfs.anaconv": ["RooAbsAnaConvPdf"],
+    "pdfs.momentmorph": ["RooMomentMorphFuncND"],
     "pdfs.morph": ["RooIntegralMorph"],
     "pdfs.ndkeys": ["RooNDKeysPdf"],
     "paramhist": ["RooHistConstraint", "RooParamHistFunc"],

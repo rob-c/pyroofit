@@ -180,16 +180,26 @@ class _Histogram:
         return self.order == 0
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
-        """All the observables over their full range: the sum of the weights, RooFit's code 1."""
+        """All the observables: the sum of the weights, or of the bins' shares inside a part of
+        the range - except that an interpolated histogram is integrated numerically over a part,
+        unless its observable is a stretched one (:mod:`.momentmorph`)."""
         mine = frozenset(one.GetName() for one in self.observables)
         if not (mine <= names and all(one.isFundamental() for one in self.observables)):
             return frozenset()
-        pairs = zip(self.observables, self._hist_vars, strict=False)
-        full = all(_full_range(obs, var, rng) for obs, var in pairs)
-        return mine if full else frozenset()
+        if self.order > 0 and any(
+            not _full_range(obs, var, rng) and not getattr(obs, "derived", False)
+            for obs, var in zip(self.observables, self._hist_vars, strict=False)
+        ):
+            return frozenset()
+        return mine
 
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
-        return self.data.sum(not self.density)
+        pairs = list(zip(self.observables, self._hist_vars, strict=False))
+        if all(_full_range(obs, var, rng) for obs, var in pairs):
+            return self.data.sum(not self.density)
+        ranges = {var.GetName(): (obs.getMin(rng), obs.getMax(rng)) for obs, var in pairs
+                  if hasattr(obs, "getMin")}  # fmt: skip
+        return self.data.sum_in(ranges, not self.density)
 
 
 def _full_range(obs: Any, var: Any, rng: Any) -> bool:

@@ -12,6 +12,7 @@ sum over it is the same code as for unbinned data, as it is in RooFit.
 from __future__ import annotations
 
 import itertools
+import math
 from typing import Any
 
 import numpy as np
@@ -533,6 +534,19 @@ class RooDataHist(RooAbsData):
         if tracking:
             self._sumw2[found] = float(error) * float(error)
 
+    def add(self, row: Any, wgt: float = 1.0, sumw2: float = -1.0) -> None:
+        """``add(row, weight, sumw2)``: one more entry in the bin ``row`` is in.
+
+        The squares start as the weights themselves, as RooFit copies them when a weighted entry
+        is the first to need them, and grow by ``sumw2``, or by the weight squared if none is given.
+        """
+        found = self._bin_at(row)
+        self._weights = self._grid_weights().copy()
+        squares = self._weights if self._sumw2 is None else self._sumw2
+        self._sumw2 = squares.copy()
+        self._weights[found] += float(wgt)
+        self._sumw2[found] += float(sumw2) if sumw2 > 0 else float(wgt) * float(wgt)
+
     def numEntries(self) -> int:
         return len(self._weights) if self._weights is not None else 0
 
@@ -556,6 +570,22 @@ class RooDataHist(RooAbsData):
             return float(np.sum(self._weights))
         volume = self.binVolumes()
         return float(np.sum(self._weights / volume if inverseCorr else self._weights * volume))
+
+    def sum_in(self, ranges: dict[str, tuple[float, float]], correctForBinSize: bool) -> float:
+        """``sum(sumSet, sliceSet, correctForBinSize, inverseBinCor, ranges)`` over every
+        variable: each bin counts for the part of it inside ``ranges``."""
+        share = np.ones([one.numBins() for one in self._vars])
+        for axis, var in enumerate(self._vars):
+            if var.GetName() not in ranges:
+                continue
+            low, high = ranges[var.GetName()]
+            edges = var.getBinning().array()
+            inside = np.minimum(high, edges[1:]) - np.maximum(low, edges[:-1])
+            outside = (edges[1:] < low) | (edges[:-1] > high)
+            part = np.where(outside, 0.0, inside / (edges[1:] - edges[:-1]))
+            share = share * np.expand_dims(part, [n for n in range(share.ndim) if n != axis])
+        weights = self._weights * (self.binVolumes() if correctForBinSize else 1.0)
+        return float(math.fsum(weights * share.reshape(-1)))
 
     def printValue(self) -> str:
         return f"{self.numEntries()} bins ({g(self.sumEntries())} weights)"
