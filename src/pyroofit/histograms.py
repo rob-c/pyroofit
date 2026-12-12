@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 from pyhist.hist import Histogram
 
+from . import copies
 from .cmdargs import RooCmdArg, commands
 from .collections import as_list
 
@@ -217,7 +218,7 @@ def function_histogram(
     edges = [_binning(var, command) for var, command in axes]
     grid, volumes = _grid(edges)
     ctx = {var.GetName(): grid[:, i] for i, (var, _) in enumerate(axes)}
-    nset = frozenset(ctx)
+    nset = frozenset(ctx) - frozenset(names_of(_conditional(args, kwargs)))
     values = _values(func, ctx, nset, volumes if _scaling(args, kwargs) else 1.0)
     made.fill(*[grid[:, i] for i in range(len(axes))], weight=values)
     return WRAP[0](made)
@@ -236,9 +237,15 @@ def _scaling(args: tuple[Any, ...], kwargs: dict[str, Any]) -> bool:
     return bool(options.get("Scaling", 0, True))
 
 
+def _conditional(args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
+    """``ConditionalObservables(set)``: the variables a density is not normalised over."""
+    options = commands([a for a in args if isinstance(a, RooCmdArg)], kwargs)
+    return options.get("ConditionalObservables", 0, ())
+
+
 def _values(func: Any, ctx: dict[str, Any], nset: frozenset[str], volumes: Any) -> Any:
-    """Each bin's content: the function's value - a density's normalised over the histogram's
-    variables - times ``volumes``, each bin's (``fillHistogram``'s scaling) or one."""
+    """Each bin's content: the function's value - a density's normalised over ``nset`` - times
+    ``volumes``, each bin's (``fillHistogram``'s scaling) or one."""
     bins = len(next(iter(ctx.values())))
     if not hasattr(func, "canBeExtended"):
         values = np.asarray(func.compute(ctx), dtype=np.float64)
@@ -247,7 +254,8 @@ def _values(func: Any, ctx: dict[str, Any], nset: frozenset[str], volumes: Any) 
 
     for part, own in _normalised_parts(func, nset):  # the projection's normalisation
         announce(part, own)
-    values = np.asarray(func.value(ctx, nset), dtype=np.float64)
+    with copies.within(copies.copies_of(func, "plot", nset)):
+        values = np.asarray(func.value(ctx, nset), dtype=np.float64)
     return np.broadcast_to(values, (bins,)) * volumes
 
 

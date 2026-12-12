@@ -357,6 +357,18 @@ class RooPlot(RooPrintable, Written):
         found = [obj for obj, _, _ in self.items if _matches(obj, name, kind)]
         return found[-1] if found else None
 
+    def getCurve(self, name: Any = None) -> Any:
+        """The item called ``name``, or the last one, if it is a ``RooCurve``."""
+        return self._found_as(name, "RooCurve")
+
+    def getHist(self, name: Any = None) -> Any:
+        """The item called ``name``, or the last one, if it is a ``RooHist``."""
+        return self._found_as(name, "RooHist")
+
+    def _found_as(self, name: Any, kind: str) -> Any:
+        found = self.findObject(name)
+        return found if found is not None and found.ClassName() == kind else None
+
     def getObject(self, index: int) -> Any:
         return self.items[index][0]
 
