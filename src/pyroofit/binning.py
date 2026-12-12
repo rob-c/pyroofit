@@ -14,6 +14,7 @@ import math
 from typing import Any
 
 import numpy as np
+from pymaths import contraction
 
 __all__ = ["RooAbsBinning", "RooBinning", "RooRangeBinning", "RooUniformBinning"]
 
@@ -78,6 +79,11 @@ class RooAbsBinning:
         edges = self.array()
         return float(0.5 * (edges[index] + edges[index + 1]))
 
+    def centres(self) -> np.ndarray[Any, Any]:
+        """Every bin's centre, each worked out as :meth:`binCenter` works out one."""
+        edges = self.array()
+        return np.asarray(0.5 * (edges[1:] + edges[:-1]))
+
     def binWidth(self, index: int) -> float:
         edges = self.array()
         return float(edges[index + 1] - edges[index])
@@ -121,7 +127,13 @@ class RooUniformBinning(RooAbsBinning):
     def binCenter(self, index: int) -> float:
         """``xlo + (i + 0.5) w``, as ``RooUniformBinning`` works it out - not the edges' mean."""
         width = (self.highBound() - self.lowBound()) / self._bins
-        return float(self.lowBound() + (index + 0.5) * width)
+        return float(contraction.fmuladd(index + 0.5, width, self.lowBound()))
+
+    def centres(self) -> np.ndarray[Any, Any]:
+        width = (self.highBound() - self.lowBound()) / self._bins
+        return np.asarray(
+            contraction.fmuladd(np.arange(self._bins) + 0.5, width, self.lowBound())
+        )
 
 
 class RooRangeBinning(RooUniformBinning):

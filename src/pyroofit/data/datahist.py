@@ -325,7 +325,7 @@ class RooDataHist(RooAbsData):
     def _empty(self) -> None:
         """A bin for every combination of the variables' bins, each weighing nothing."""
         centres = [
-            e if isinstance(one, RooAbsCategory) else 0.5 * (e[1:] + e[:-1])
+            e if isinstance(one, RooAbsCategory) else one.getBinning().centres()
             for one, e in zip(self._vars, self._edges(), strict=True)
         ]
         grid = list(itertools.product(*centres)) or [()]
