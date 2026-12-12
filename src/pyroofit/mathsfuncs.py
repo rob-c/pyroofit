@@ -12,7 +12,7 @@ import math
 from typing import Any
 
 import numpy as np
-from pyrandom.contraction import fmuladd
+from pymaths.contraction import fmuladd
 
 from pyroofit._random import libm
 
