@@ -22,6 +22,7 @@ from ..collections import as_list
 from ..pdf import CAN_BE_EXTENDED, CAN_NOT_BE_EXTENDED, RooAbsPdf
 from ..real import Context
 from . import prodcond
+from .genprodproj import own_name
 
 __all__ = ["RooProdPdf"]
 
@@ -82,9 +83,7 @@ class RooProdPdf(RooAbsPdf):
         """``plotSamplingHint``: the product jumps wherever one of its factors does."""
         from ..real import merge_hints
 
-        return merge_hints(
-            one.plot_sampling_hint(name, xlo, xhi) for one in self.pdfs
-        )
+        return merge_hints(one.plot_sampling_hint(name, xlo, xhi) for one in self.pdfs)
 
     def __init__(self, name: Any, title: Any = "", *args: Any, **kwargs: Any) -> None:
         from ..cmdargs import make
@@ -101,13 +100,14 @@ class RooProdPdf(RooAbsPdf):
         self.pdfs = self._list_proxy("!pdfs", pdfs)
 
     def factor_nset(self, pdf: Any, nset: frozenset[str]) -> frozenset[str]:
-        """What ``pdf`` is normalised over within ``nset``: all of it, or its conditional part."""
+        """What ``pdf`` is normalised over within ``nset``: all of it, or its conditional part -
+        but all of it again for one given ``|y`` of which ``nset`` has nothing but ``y``."""
         mine = frozenset(nset & pdf.dependents())
         found = self._conditional.get(pdf.GetName())
         if found is None:
             return mine
         observables, reverse = found
-        return frozenset(mine - observables if reverse else mine & observables)
+        return frozenset((mine - observables or mine) if reverse else mine & observables)
 
     def _factorizes(self, nset: frozenset[str]) -> bool:
         seen: set[str] = set()
@@ -147,8 +147,10 @@ class RooProdPdf(RooAbsPdf):
         if not nset:
             return self.compute(ctx)
         nset = frozenset(nset)
-        if self._boxes(nset, rng) or not self._factorizes(nset):
+        if self._boxes(nset, rng):
             return super().value(ctx, nset, rng)
+        if not self._factorizes(nset):
+            return prodcond.value(self, ctx, nset, rng)
         found: Any = 1.0
         for pdf in self.pdfs:
             mine = self.factor_nset(pdf, nset)
@@ -181,9 +183,7 @@ class RooProdPdf(RooAbsPdf):
                 for part in str(rng).split(",")
                 if part
             )
-        if not self._factorizes(nset):
-            return super().fraction(names, ctx, nset, rng, norm_rng)
-        if self._conditional:
+        if self._conditional or not self._factorizes(nset):
             return prodcond.fraction(self, frozenset(names), ctx, nset, rng, norm_rng)
         found: Any = 1.0
         for pdf in self.pdfs:
@@ -208,27 +208,66 @@ class RooProdPdf(RooAbsPdf):
         return names
 
     def _announce_norm(self, names: frozenset[str]) -> None:
-        """A product normalises factor by factor: each factor's integral over its part of
-        ``names``, said as the factor makes it."""
-        for pdf in self.pdfs:
-            own = self.factor_nset(pdf, frozenset(names))
-            announce = getattr(pdf, "_announce_norm", None)
-            if own and announce is not None:
-                announce(own)
+        """A product normalises term by term: each factor's integral over its part of ``names``,
+        said as the factor makes it, and that of the factors normalised together."""
+        for term in prodcond.terms(self, frozenset(names)):
+            announce = getattr(term.pdfs[0], "_announce_norm", None)
+            if len(term.pdfs) == 1 and term.own and announce is not None:
+                announce(term.own)
+        if prodcond.composite(self, names):
+            self.announce_once(frozenset(), names)
 
-    def announce_inner(self, names: frozenset[str], rng: Any) -> None:
-        """A product's integral is its factors': each factor's integral over its part, said as
-        each is made - by a plot's copy of the product, say."""
+    def announce_inner(self, names: frozenset[str], rng: Any) -> bool:
+        """A product's integral is its terms': each factor's integral over its part, said as
+        each is made - by a plot's copy of the product, say. Whether that is all there is to
+        say, as it is where factors are normalised together."""
         from ..integration import announce
 
-        for pdf in self.pdfs:
-            own = self.factor_nset(pdf, frozenset(names))
-            if own:
-                announce(pdf, own, rng)
+        for term in prodcond.terms(self, frozenset(names)):
+            if len(term.pdfs) == 1 and term.own:
+                announce(term.pdfs[0], term.own, rng)
+        return prodcond.composite(self, names) and prodcond.announce(self, frozenset(), names)
 
     def announce_projection(self, names: frozenset[str], nset: frozenset[str]) -> bool:
-        """Say the ``SPECINT`` a plot projection over ``names`` makes, if it makes one."""
-        return bool(self._conditional) and prodcond.announce(self, names, nset)
+        """Say the integrals a plot projection over ``names`` makes of the terms together, if it
+        makes any."""
+        return self.announce_integral(names, nset)
+
+    def announce_integral(
+        self, names: frozenset[str], nset: frozenset[str], rng: Any = None, named: Any = own_name
+    ) -> bool:
+        """Say the numerical integrals that the product's over ``names``, normalised over
+        ``nset``, is made of, if it is not made factor by factor."""
+        return prodcond.announce(self, frozenset(names), frozenset(nset), rng, named)
+
+    def announce_once(self, names: frozenset[str], nset: frozenset[str], rng: Any = None) -> bool:
+        """:meth:`announce_integral`, of integrals made of this product itself and not of a copy:
+        it keeps them, and says them the first time alone."""
+        if self._first_time((frozenset(names), frozenset(nset), rng)):
+            return self.announce_integral(names, nset, rng)
+        return True
+
+    def announce_cdf(self, names: frozenset[str], named: Any) -> None:
+        """Say the integral that making ``createCdf``'s copy of the product makes."""
+        self.announce_integral(frozenset(), names, None, named)
+
+    def announce_compiled(self, nset: frozenset[str]) -> bool:
+        """Say what a likelihood's copy of the product makes: each factor of it is normalised by
+        itself first, and those that share an observable then together."""
+        from ..integration import announce
+
+        if not prodcond.composite(self, nset):
+            return False
+        own = {id(pdf): self.factor_nset(pdf, nset) for pdf in self.pdfs}
+        for pdf in self.pdfs:
+            announce(pdf, own[id(pdf)])
+
+        def named(one: Any) -> str:
+            if id(one) not in own:
+                return own_name(one)
+            return str(one.normalized_name([self.variable(name) for name in own[id(one)]]))
+
+        return prodcond.announce(self, frozenset(), nset, None, named)
 
     def normalized_name(self, observables: Any, rng: Any = None) -> str:
         """A product normalises itself, factor by factor - ``selfNormalized``: its own name."""
@@ -260,6 +299,27 @@ class RooProdPdf(RooAbsPdf):
         from .histfactory import _binned
 
         return _binned(list(self.pdfs), obs)
+
+    #: What :meth:`generate_event` draws, of factors normalised together: each with its code.
+    drawing: tuple[tuple[Any, int], ...] = ()
+
+    def of_factors(self, pdfs: list[Any]) -> RooProdPdf:
+        """The product of some of the factors, each as conditional in it as it is here."""
+        name = "_X_".join(pdf.GetName() for pdf in pdfs)
+        made = RooProdPdf(name, name, pdfs)
+        wanted = {pdf.GetName() for pdf in pdfs}
+        made._conditional = {k: v for k, v in self._conditional.items() if k in wanted}
+        return made
+
+    def generated_by_terms(self, names: frozenset[str]) -> bool:
+        """Whether no integral of the product itself is made to generate ``names``."""
+        return prodcond.composite(self, names)
+
+    def generate_event(self, code: int, rng: Any) -> dict[str, float]:
+        found: dict[str, float] = {}
+        for factor, own in self.drawing:
+            found.update(factor.generate_event(own, rng))
+        return found
 
     def gen_context(self, names: frozenset[str]) -> Any:
         from ..generation.contexts import ProductContext

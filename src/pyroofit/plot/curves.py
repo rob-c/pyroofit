@@ -169,7 +169,7 @@ def _announce_projection(pdf: Any, projected: frozenset[str], nset: frozenset[st
 
     special = getattr(pdf, "announce_projection", None)
     if special is None or not special(projected, nset):
-        norm = ",".join(one.GetName() for one in pdf.leaves() if one.GetName() in nset)
+        norm = ",".join(sorted(nset & pdf.dependents()))
         label = f"{integral_name(pdf, projected, None)}_Norm[{norm}]"
         announce(pdf, projected, label=label, normalising=True)
 

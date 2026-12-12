@@ -14,6 +14,7 @@ from typing import Any
 from ..collections import as_list
 from ..pdf import RooAbsPdf
 from ..real import Context
+from .genprodproj import own_name
 
 __all__ = ["RooProjectedPdf", "projection"]
 
@@ -26,9 +27,8 @@ class RooProjectedPdf(RooAbsPdf):
         self.intpdf = self._proxy("!IntegratedPdf", pdf)
         self._integrated = frozenset(one.GetName() for one in as_list(intobs))
 
-    def dependents(self) -> frozenset[str]:
-        """What the projection is a function of: the density's variables but those integrated."""
-        return frozenset(self.intpdf.dependents()) - self._integrated
+    def integrated_names(self) -> frozenset[str]:
+        return self._integrated
 
     def compute(self, ctx: Context) -> Any:
         return self.intpdf.integrate(self._integrated, ctx)
@@ -56,6 +56,40 @@ class RooProjectedPdf(RooAbsPdf):
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
         return self.intpdf.integrate(frozenset(names) | self._integrated, ctx, rng)
 
+    def _told(
+        self, names: frozenset[str], nset: Any, rng: Any = None, named: Any = own_name
+    ) -> bool:
+        """Say the integrals that the projection's over ``names`` are, if the density says its
+        own: a product, whose integral is its terms'."""
+        special = getattr(self.intpdf, "announce_integral", None)
+        whole = (frozenset(nset) & self.intpdf.dependents()) | self._integrated
+        return special is not None and special(names | self._integrated, whole, rng, named)
+
+    def _announce_norm(self, names: frozenset[str]) -> None:
+        once = getattr(self.intpdf, "announce_once", None)
+        if once is not None:
+            once(self._integrated, (names & self.intpdf.dependents()) | self._integrated)
+
+    def announce_inner(self, names: frozenset[str], rng: Any) -> bool:
+        """What a copy made to plot or to generate from says: its integral over everything, and
+        the projection."""
+        self._told(names, names)
+        return self._told(frozenset(), names)
+
+    def announce_projection(self, names: frozenset[str], nset: frozenset[str]) -> bool:
+        return self._told(names, nset)
+
+    def announce_integral(
+        self, names: frozenset[str], nset: frozenset[str], rng: Any = None, named: Any = own_name
+    ) -> bool:
+        return self._told(names, nset, rng, named)
+
+    def announce_cdf(self, names: frozenset[str], named: Any) -> None:
+        """``createCdf``'s copy: its integral over everything, twice, and the projection."""
+        for _ in range(2):
+            self._told(names, names, None, named)
+        self._told(frozenset(), names, None, named)
+
     def printMetaArgs(self) -> str:
         return ""
 
@@ -64,4 +98,6 @@ def projection(pdf: Any, iset: Any) -> RooProjectedPdf:
     """``createProjection(iset)``: named ``pdf_Proj[y,z]``, as RooFit names it."""
     names = ",".join(one.GetName() for one in as_list(iset))
     label = f"{pdf.GetName()}_Proj[{names}]"
-    return RooProjectedPdf(label, label, pdf, iset)
+    made = RooProjectedPdf(label, label, pdf, iset)
+    pdf._announce_norm(made._integrated)  # what it is a function of is found by evaluating it
+    return made

@@ -324,12 +324,29 @@ class RooAbsArg(RooPrintable, Written):
         """The fundamental nodes under this one: its variables and constants."""
         return [node for node in self._walked() if node.isFundamental()]
 
+    def integrated_names(self) -> frozenset[str]:
+        """The variables this node integrates over: what it is made of but not a function of."""
+        return frozenset()
+
+    def value_leaves(self) -> list[Any]:
+        """:meth:`leaves` but those integrated over - which RooFit has as shape servers, not value
+        servers, and so as no parameter of a model."""
+        cached = self.__dict__.get("_value_cache")
+        if cached is None or cached[0] != _GRAPH[0]:
+            hidden, servers = self.integrated_names(), self.servers()
+            seen = {id(one) for server in servers for one in server.value_leaves()} | {id(self)}
+            cached = (_GRAPH[0], [one for one in self.leaves()
+                                  if id(one) in seen and one.GetName() not in hidden])  # fmt: skip
+            self.__dict__["_value_cache"] = cached
+        return list(cached[1])
+
     def getVariables(self, stripDisconnected: bool = True) -> RooArgSet:
         """The variables under this node, sorted by name, in a set RooFit calls "parameters" -
         the name that ``Print`` shows, as it does the "dependents" of :meth:`getObservables`
         and the "<name>_components" of :meth:`getComponents`."""
         return RooArgSet(
-            [one for one in self.leaves() if not one.InheritsFrom("RooConstVar")], "parameters"
+            [one for one in self.value_leaves() if not one.InheritsFrom("RooConstVar")],
+            "parameters",
         ).sorted_copy()
 
     def getParameters(self, observables: Any = None, *rest: Any) -> Any:
@@ -361,7 +378,7 @@ class RooAbsArg(RooPrintable, Written):
         return RooArgSet(
             [
                 one
-                for one in self.leaves()
+                for one in (self.value_leaves() if valueOnly else self.leaves())
                 if one.GetName() in wanted and not one.InheritsFrom("RooConstVar")
             ],
             "dependents",
@@ -381,10 +398,10 @@ class RooAbsArg(RooPrintable, Written):
     dependsOnValue = dependsOn
 
     def dependents(self) -> frozenset[str]:
-        """The names of every variable this node depends on."""
+        """The names of every variable this node is a function of."""
         cached = self.__dict__.get("_dependents_cache")
         if cached is None or cached[0] != _GRAPH[0]:
-            cached = (_GRAPH[0], frozenset(one.GetName() for one in self.leaves()))
+            cached = (_GRAPH[0], frozenset(one.GetName() for one in self.value_leaves()))
             self.__dict__["_dependents_cache"] = cached
         return cached[1]
 
