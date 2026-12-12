@@ -272,13 +272,16 @@ def announce(func: Any, names: frozenset[str], rng: Any = None, label: str | Non
     numeric = numeric_names(func, names, rng)
     if not numeric:
         return
-    log(
-        func,
-        INFO,
-        "NumericIntegration",
-        f"RooRealIntegral::init({label or integral_name(func, names, rng)}) using numeric "
-        f"integrator {_integrator(func, numeric, rng)} to calculate Int({','.join(numeric)})",
-    )
+    _say_numeric(func, numeric, rng, label or integral_name(func, names, rng))
+
+
+def _say_numeric(func: Any, numeric: list[str], rng: Any, label: str) -> None:
+    """The integrator's constructor's word, if it has one, and then ``init``'s own."""
+    integrator = _integrator(func, numeric, rng)
+    if integrator == "RooBinIntegrator" and _has_no_bins(func, numeric[0]):
+        _say_no_bins(func, numeric[0])
+    log(func, INFO, "NumericIntegration", f"RooRealIntegral::init({label}) using numeric "
+        f"integrator {integrator} to calculate Int({','.join(numeric)})")  # fmt: skip
 
 
 def _integrator(func: Any, numeric: list[str], rng: Any) -> str:
@@ -366,22 +369,32 @@ def _binned(func: Any, names: Any, rng: Any) -> bool:
     return not any(np.any(np.isinf(func.bounds(name, rng))) for name in names)
 
 
+def _has_no_bins(func: Any, name: str) -> bool:
+    return getattr(func, "bin_boundaries", lambda _n: None)(name) is None
+
+
+def _default_bins(func: Any) -> int:
+    from .integratorconfig import configuration
+
+    return int(configuration(func).getConfigSection("RooBinIntegrator").getRealValue("numBins"))
+
+
+def _say_no_bins(func: Any, name: str) -> None:
+    """``RooBinIntegrator``'s word that it makes up its bins."""
+    func.__dict__.setdefault("_said_no_binning", set()).add(name)
+    log(None, WARNING, "Integration", "RooBinIntegrator::RooBinIntegrator WARNING: "
+        "integrand provide no binning definition observable #0 substituting default "
+        f"binning of {_default_bins(func)} bins")  # fmt: skip
+
+
 def _edges(func: Any, name: str, low: float, high: float) -> list[float]:
     """``RooBinIntegrator``'s bins in ``name``: the function's boundaries inside the range, the
     range's ends added where they are not one - or 100 even bins, if it has none."""
     found = getattr(func, "bin_boundaries", lambda _n: None)(name)
     if found is None:
-        from .integratorconfig import configuration
-
-        count = int(
-            configuration(func).getConfigSection("RooBinIntegrator").getRealValue("numBins")
-        )
-        said = func.__dict__.setdefault("_said_no_binning", set())
-        if name not in said:  # ROOT says it once, in the integrator's constructor
-            said.add(name)
-            log(None, WARNING, "Integration", "RooBinIntegrator::RooBinIntegrator WARNING: "
-                f"integrand provide no binning definition observable #0 substituting default "
-                f"binning of {count} bins")  # fmt: skip
+        count = _default_bins(func)
+        if name not in func.__dict__.get("_said_no_binning", ()):  # an integral not announced
+            _say_no_bins(func, name)
         found = [low + j * (high - low) / count for j in range(count + 1)]
     edges = [e for e in found if low <= e <= high]
     if not edges or edges[0] > low:

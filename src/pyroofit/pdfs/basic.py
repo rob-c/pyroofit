@@ -270,8 +270,8 @@ class RooPowerSum(RooAbsPdf):
 
     ROOT's arguments are lists of coefficients and exponents; a single number or
     variable stands for a list of one, as ``RooAbsCollection``'s conversion lets
-    it, so ``RooPowerSum(n, t, x, 1.0, a)`` is ``x^a``. The integral is the
-    general numeric one ROOT falls back to when it has no closed form for a term.
+    it, so ``RooPowerSum(n, t, x, 1.0, a)`` is ``x^a``. Each term integrates in
+    closed form, to a logarithm when its exponent is -1.
     """
 
     def __init__(self, name: Any, title: Any, x: Any, coefList: Any, expList: Any) -> None:
@@ -294,3 +294,26 @@ class RooPowerSum(RooAbsPdf):
         for coef, exp in zip(self._coefs, self._exps, strict=True):
             total = total + coef.compute(ctx) * np.power(value, exp.compute(ctx))
         return total
+
+    def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
+        mine = self.x.GetName()
+        return frozenset([mine]) if self.x.isFundamental() and mine in names else frozenset()
+
+    def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
+        low, high = self.x.getMin(rng), self.x.getMax(rng)
+        if not self._coefs:
+            return high - low
+        total: Any = 0.0
+        for coef, exp in zip(self._coefs, self._exps, strict=True):
+            total = total + _power_term(coef.compute(ctx), exp.compute(ctx), low, high)
+        return total
+
+
+def _power_term(coef: Any, power: Any, low: Any, high: Any) -> Any:
+    """The integral of ``coef x^power``: a logarithm's at -1."""
+    up = np.asarray(power, dtype=np.float64) + 1
+    with np.errstate(divide="ignore", invalid="ignore"):
+        usual = coef / up * (libm.power(high, up) - libm.power(low, up))
+        if not np.any(up == 0):
+            return usual
+        return np.where(up == 0, coef * (libm.log(high) - libm.log(low)), usual)

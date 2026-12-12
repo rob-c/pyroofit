@@ -207,9 +207,14 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
         f"RooAbsPdf::fitTo({normalized}) fixing normalization set for "
         "coefficient determination to observables in data",
     )
+    penalty = float(pdf.getCorrection())
+    if penalty > 0:
+        log(pdf, INFO, "Fitting", "[FitHelpers] Detected correction term from "
+            "RooAbsPdf::getCorrection(). Adding penalty to NLL.")  # fmt: skip
     _say_library(pdf)
+    offset = _offset_mode(options.get("Offset", 0, False))
     nll = RooNLLVar(
-        pdf,
+        _bin_sampled(pdf, data, options),
         data,
         extended=extended,
         rng=rng,
@@ -217,14 +222,36 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
         constraints=constraints,
         constrained=constrained,
         global_values=global_values,
-        name=f"nll_{normalized}_{data.GetName()}",
-        offset=bool(options.get("Offset", 0, False)),
+        name=f"nll_{normalized}_{data.GetName()}{'_corrected' if penalty > 0 else ''}",
+        offset=offset == "initial",
+        bin_offset=offset == "bin",
+        penalty=max(penalty, 0.0),
         copies=fitted,
     )
     nll.wrapper_name = "RooEvaluatorWrapper"
     elapsed = (time.perf_counter() - started) * 1000
     log(pdf, INFO, "Fitting", f"Creation of NLL object took {elapsed:g} ms")
     return nll
+
+
+def _offset_mode(given: Any) -> str:
+    """``Offset``'s mode, named in any case, or a ``bool`` for the likelihood's first value."""
+    if isinstance(given, str) or hasattr(given, "Data"):
+        return str(given).lower()
+    return "initial" if given else "none"
+
+
+def _bin_sampled(pdf: Any, data: Any, options: Commands) -> Any:
+    """``IntegrateBins``: the density - or each channel's - averaged over the data's bins."""
+    precision = float(options.get("IntegrateBins", 0, -1.0))
+    if precision < 0:
+        return pdf
+    if pdf.InheritsFrom("RooSimultaneous"):
+        pdf.wrapPdfsInBinSamplingPdfs(data, precision)
+        return pdf
+    from ..pdfs.binsampling import bin_sampled
+
+    return bin_sampled(pdf, data, precision)
 
 
 def fit_to(pdf: Any, data: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:

@@ -65,6 +65,7 @@ MODULES = {
     "pdfs.hypatia": ["RooHypatia2"],
     "pdfs.efficiency": ["RooEfficiency"],
     "pdfs.effprod": ["RooEffProd"],
+    "pdfs.binsampling": ["RooBinSamplingPdf"],
     "pdfs.extend": ["RooExtendPdf", "RooExtendedBinding"],
     "pdfs.fftconv": ["RooFFTConvPdf"],
     "pdfs.gaussmodel": ["RooGaussModel"],

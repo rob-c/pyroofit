@@ -199,7 +199,7 @@ def constraint_sum(nll: Any, general: Callable[[Any], float] | None = None) -> f
 
 def one_entry(nll: Any) -> float | None:
     """A complete one-event likelihood, or ``None`` to keep the general path."""
-    if nll.extended or nll.binned or len(nll.w) != 1 or nll.rng:
+    if nll.extended or nll.binned or len(nll.w) != 1 or nll.rng or nll.bin_offset:
         return None
     try:
         return _evaluated(nll)
