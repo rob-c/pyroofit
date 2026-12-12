@@ -343,7 +343,7 @@ def test_a_projection_floats_nothing_it_integrates_over() -> None:
     part = made.h.createIntegral(RooArgSet(made.y), RooArgSet(made.y, made.x))
     assert part.GetName() == "h_Int[y]_Norm[x,y]"
     assert part.getVariables().names() == ["b", "x"]
-    assert part.getVariables(False).names() == ["b", "x", "y"]
+    assert part.getVariables(False).names() == ["b", "x"]  # ROOT 6.40.04 has y in neither
 
 
 # -- each event's own integral ----------------------------------------------------

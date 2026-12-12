@@ -58,7 +58,7 @@ def _uniform(var: Any) -> float:
 def _silent(pdf: Any, names: frozenset[str]) -> bool:
     """Whether no integral of the density itself is made to generate ``names``."""
     by_terms = getattr(pdf, "generated_by_terms", None)
-    return getattr(pdf, "generated_unnormalised", False) or (by_terms and by_terms(names))
+    return bool(getattr(pdf, "generated_unnormalised", False) or (by_terms and by_terms(names)))
 
 
 class Generator:

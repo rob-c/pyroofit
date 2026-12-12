@@ -393,13 +393,19 @@ class RooAbsArg(RooPrintable, Written):
         """The variables under this node, sorted by name, in a set RooFit calls "parameters" -
         the name that ``Print`` shows, as it does the "dependents" of :meth:`getObservables`
         and the "<name>_components" of :meth:`getComponents`."""
-        found = self.value_leaves() if stripDisconnected else self._all_leaves()
+        found = self.value_leaves() if stripDisconnected else self._chosen_or_not()
         return RooArgSet(
             [one for one in found if not one.InheritsFrom("RooConstVar")], "parameters"
         ).sorted_copy()
 
-    def _all_leaves(self) -> list[Any]:
-        return [node for node in self._walked() if node.isFundamental()]
+    def _chosen_or_not(self) -> list[Any]:
+        """:meth:`value_leaves` with those of what a choice leaves out."""
+        walked = self._walked()
+        if not self._choices(walked):
+            return self.value_leaves()
+        seen = {id(one) for server in self.servers() for one in server._chosen_or_not()}
+        hidden = self.integrated_names()
+        return [one for one in walked if id(one) in seen and one.GetName() not in hidden]
 
     def getParameters(self, observables: Any = None, *rest: Any) -> Any:
         """The variables that are not ``observables`` - a set, or a dataset's columns.

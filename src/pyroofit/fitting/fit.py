@@ -77,7 +77,7 @@ def _constraints(
     carried = getattr(pdf, "constraint_terms", None)
     found = carried(observables, params, given is None) if carried is not None else []
     found += list(as_list(options.get("ExternalConstraints")))
-    names = sorted(one.GetName() for one in params)
+    names = [one.GetName() for one in params]
     if not found:
         return found, frozenset(names), {}
     names = _without_exclusive(pdf, found, names, observables)
