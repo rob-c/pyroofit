@@ -16,7 +16,8 @@ break the same way. The regions are cut in ROOT's order, and each sum is
 added up term by term in the order the C++ adds it. The integrand is called
 at the same points in the same order. Given a vectorised integrand, one
 region's points go in one call, and the values are then added in that same
-order. The two paths give the same bits.
+order. The two paths give the same bits. Where ROOT's compiler makes one fused
+multiply-add of a product and a sum, on arm64, so does this.
 
 ``RooAdaptiveIntegratorND`` sets no absolute tolerance, and it takes the
 relative tolerance from ``RooNumIntConfig`` (``1e-7`` by default). Its
@@ -31,6 +32,7 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 __all__ = [
     "MAX_EVAL_2D",
@@ -134,8 +136,9 @@ def _axis_points(ctr: list[float], width: list[float]) -> list[list[float]]:
     """The four nodes on each axis, at lambda 2 then lambda 4, below the centre then above it."""
     points = []
     for j, (centre, half) in enumerate(zip(ctr, width, strict=False)):
-        near, far = XL2 * half, XL4 * half
-        for coordinate in (centre - near, centre + near, centre - far, centre + far):
+        far = XL4 * half
+        near = fmuladd(-XL2, half, centre), fmuladd(XL2, half, centre)
+        for coordinate in (*near, centre - far, centre + far):
             point = list(ctr)
             point[j] = coordinate
             points.append(point)
@@ -218,6 +221,11 @@ class _Sums:
         )
 
 
+def fourth_difference(sum1: Any, f2: Any, f3: Any) -> Any:
+    """``7*f2 - f3 - 12*sum1``: how far the integrand is from a cubic along an axis."""
+    return fmuladd(-12.0, sum1, fmuladd(7.0, f2, -f3))
+
+
 def _sums(values: list[float], n: int) -> _Sums:
     """Add up one box's values in ROOT's order, and find the axis ROOT would cut next.
 
@@ -232,12 +240,21 @@ def _sums(values: list[float], n: int) -> _Sums:
         f2, f3 = a + b, c + d
         sum2 += f2
         sum3 += f3
-        dif = abs(7 * f2 - f3 - 12 * sum1)
+        dif = abs(fourth_difference(sum1, f2, f3))
         if dif >= difmax:
             difmax, axis = dif, j + 1
     pairs = 1 + 4 * n + 2 * n * (n - 1)
     sum4 = _running_sum(values[1 + 4 * n : pairs])
     return _Sums(sum1, sum2, sum3, sum4, _running_sum(values[pairs:]), axis)
+
+
+def weighted(weights: tuple[float, ...], sums: tuple[Any, ...]) -> Any:
+    """``w1*s1 + w2*s2 + ...``, each product but the second fused into the sum where a compiler
+    fuses them: the first with the second, and each after that with what there is."""
+    total = fmuladd(weights[0], sums[0], weights[1] * sums[1])
+    for weight, one in zip(weights[2:], sums[2:], strict=True):
+        total = fmuladd(weight, one, total)
+    return total
 
 
 def _estimates(sums: _Sums, n: int, width: list[float]) -> tuple[float, float]:
@@ -246,11 +263,9 @@ def _estimates(sums: _Sums, n: int, width: list[float]) -> tuple[float, float]:
     for half in width:
         rgnvol *= half
     i = n - 2
-    rgncmp = rgnvol * (
-        WPN1[i] * sums.sum1 + WP2 * sums.sum2 + WPN3[i] * sums.sum3 + WP4 * sums.sum4
-    )
-    rgnval = WN1[i] * sums.sum1 + W2 * sums.sum2 + WN3[i] * sums.sum3 + W4 * sums.sum4
-    rgnval = (rgnval + WN5[i] * sums.sum5) * rgnvol
+    four = (sums.sum1, sums.sum2, sums.sum3, sums.sum4)
+    rgncmp = rgnvol * weighted((WPN1[i], WP2, WPN3[i], WP4), four)
+    rgnval = weighted((WN1[i], W2, WN3[i], W4, WN5[i]), (*four, sums.sum5)) * rgnvol
     return rgnval, abs(rgnval - rgncmp)
 
 

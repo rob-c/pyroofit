@@ -20,6 +20,7 @@ import heapq
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from . import cubature as c
 
@@ -67,23 +68,19 @@ def _along_axes(values: Any, sum1: Any, n: int) -> tuple[Any, Any, Any]:
         f2 = values[:, 1 + 4 * j] + values[:, 2 + 4 * j]
         f3 = values[:, 3 + 4 * j] + values[:, 4 + 4 * j]
         sum2, sum3 = sum2 + f2, sum3 + f3
-        dif = np.abs(7 * f2 - f3 - 12 * sum1)
+        dif = np.abs(c.fourth_difference(sum1, f2, f3))
         worst = dif >= difmax
         difmax, axis = np.where(worst, dif, difmax), np.where(worst, j + 1, axis)
     return sum2, sum3, axis
 
 
 def _estimates(sums: tuple[Any, ...], n: int, widths: Any) -> tuple[Any, Any]:
-    sum1, sum2, sum3, sum4, sum5 = sums
     volume: Any = 2.0**n
     for half in widths.T:
         volume = volume * half
     i = n - 2
-    lower = volume * (
-        c.WPN1[i] * sum1 + c.WP2 * sum2 + c.WPN3[i] * sum3 + c.WP4 * sum4
-    )  # fmt: skip
-    value = c.WN1[i] * sum1 + c.W2 * sum2 + c.WN3[i] * sum3 + c.W4 * sum4
-    value = (value + c.WN5[i] * sum5) * volume
+    lower = volume * c.weighted((c.WPN1[i], c.WP2, c.WPN3[i], c.WP4), sums[:4])
+    value = c.weighted((c.WN1[i], c.W2, c.WN3[i], c.W4, c.WN5[i]), sums) * volume
     return value, np.abs(value - lower)
 
 
@@ -126,11 +123,19 @@ class _Tree:
                 self._points = _roomier(self._points, 2 * self._placed)
                 self._widths = _roomier(self._widths, 2 * self._placed)
             centres, widths = (np.array(column) for column in zip(*new, strict=True))
-            self._points[first : self._placed] = (
-                centres[:, None, :] + self.nodes[None, :, :] * widths[:, None, :]
-            )
+            self._points[first : self._placed] = self._placed_nodes(centres, widths)
             self._widths[first : self._placed] = widths
         return self._points[boxes].reshape(-1, self._widths.shape[1]), self._widths[boxes]
+
+    def _placed_nodes(self, centres: Any, widths: Any) -> Any:
+        """The nodes in each box: the two nearest the centre along an axis are one step from
+        it, which is fused, and the others a step worked out before it is taken."""
+        placed = centres[:, None, :] + self.nodes[None, :, :] * widths[:, None, :]
+        for j in range(widths.shape[1]):
+            near = [1 + 4 * j, 2 + 4 * j]
+            placed[:, near, j] = fmuladd(self.nodes[None, near, j], widths[:, j, None],
+                                         centres[:, j, None])  # fmt: skip
+        return placed
 
     def within(self, lowers: list[int]) -> list[int]:
         """These halves and their other halves, and every smaller box made of them so far."""
