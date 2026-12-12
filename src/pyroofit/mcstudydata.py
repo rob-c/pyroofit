@@ -26,9 +26,9 @@ def _pull(value: float, error: float, generated: float) -> float:
 
 
 def _variables(study: Any, pulled: list[Any]) -> list[Any]:
-    """The dataset's variables, in ROOT's order: each parameter, ``NLL``, ``ngen``, what each
-    sample was generated with when the model constrains a parameter, then each parameter's error
-    and pull."""
+    """The dataset's variables, in ROOT's order: each parameter, ``NLL``, ``ngen``, what the
+    modules measured, what each sample was generated with when the model constrains a parameter,
+    then each parameter's error and pull."""
     found = [
         *[
             RooRealVar(p.GetName(), p.GetTitle(), p.getMin(), p.getMax())
@@ -36,9 +36,11 @@ def _variables(study: Any, pulled: list[Any]) -> list[Any]:
         ],
         RooRealVar("NLL", "-log(Likelihood)", -1e30, 1e30),
         RooRealVar("ngen", "number of generated events", -1e30, 1e30),
+        *study.module_variables,
         *[
             RooRealVar(name, p.GetTitle(), p.getMin(), p.getMax())
             for name, p in _generated(study)
+            if name not in study.module_columns  # a module may measure a column of the same name
         ],
     ]
     for par in study.fit_params:
@@ -47,59 +49,56 @@ def _variables(study: Any, pulled: list[Any]) -> list[Any]:
             found.append(
                 RooRealVar(f"{par.GetName()}pull", f"{par.GetTitle()} Pull", -1e30, 1e30)
             )
-    return _module_variables(study, found)
+    return found
 
 
 def _generated(study: Any) -> list[tuple[str, Any]]:
     """The ``<p>_gen`` columns, and the parameter each is drawn from: ROOT keeps what each
-    sample was generated with only when the model carries a constraint to draw it from."""
-    if not study.constraints:
+    sample was generated with only when the model carries a constraint to draw it from - and
+    every sample's fit gave a row to stand beside."""
+    if not study.constraints or len(study.gen_values) != len(study.rows):
         return []
     return [(f"{p.GetName()}_gen", p) for p in study.gen_params]
 
 
-def _module_variables(study: Any, found: list[Any]) -> list[Any]:
-    """What the study's modules measured is a column of its own, as ROOT keeps it: the chi-square
-    module's chi2/chi2red/prob, the randomisation module's truths."""
-    known = {one.GetName() for one in found}
-    for row in study.rows:
-        for name in row:
-            if name not in known:
-                found.append(RooRealVar(name, name, -1e30, 1e30))
-                known.add(name)
-    return found
+def _truth(study: Any, name: str, columns: dict[str, Any]) -> Any:
+    """What a parameter's pulls are against: each sample's own value if those were kept, or the
+    one the generator's parameter had at the start."""
+    own = columns.get(f"{name}_gen") if study.constraints else None
+    return study.gen_initial[study.truths[name]] if own is None else own
 
 
-def _columns(study: Any, variables: list[Any], pulled: list[Any]) -> dict[str, list[float]]:
-    """Each fit's row, the values its sample was generated with, and the pulls of the parameters
-    that have errors - each pull against its own sample's generated value, as ``RooPullVar``."""
-    columns: dict[str, list[float]] = {v.GetName(): [] for v in variables}
-    kept = {name for name, _ in _generated(study)}
-    for index, row in enumerate(study.rows):
-        generated = study.generated(index)
-        for key, value in row.items():
-            columns[key].append(value)
-        for name, value in generated.items():
-            if f"{name}_gen" in kept:  # a module may measure a column of the same name
-                columns[f"{name}_gen"].append(value)
-        for par in pulled:
-            name = par.GetName()
-            columns[f"{name}pull"].append(
-                _pull(row[name], row[f"{name}err"], generated.get(name, 0.0))
-            )
+def _columns(study: Any, pulled: list[Any]) -> dict[str, Any]:
+    """Each fit's row, what the modules measured, the values its sample was generated with, and
+    the pulls of the parameters that have errors, as ``RooPullVar`` has them."""
+    keys = study.rows[0] if study.rows else ()
+    columns: dict[str, Any] = {key: np.array([row[key] for row in study.rows]) for key in keys}
+    columns.update({k: np.array(v, dtype=np.float64) for k, v in study.module_columns.items()})
+    for name, par in _generated(study):
+        values = [generated[par.GetName()] for generated in study.gen_values]
+        columns.setdefault(name, np.array(values))
+    if study.rows:
+        columns.update({f"{p.GetName()}pull": _pulls(study, p.GetName(), columns) for p in pulled})
     return columns
+
+
+def _pulls(study: Any, name: str, columns: dict[str, Any]) -> Any:
+    values, errors = columns[name], columns[f"{name}err"]
+    truth = np.broadcast_to(_truth(study, name, columns), values.shape)
+    return np.array([_pull(*one) for one in zip(values, errors, truth, strict=True)])
 
 
 def parameter_data(study: Any) -> Any:
     from .data.dataset import RooDataSet
 
-    pulled = [par for par in study.fit_params if par.hasError(False)]
+    pulled = [par for par in study.fit_params if par.GetName() in study.truths]
     variables = _variables(study, pulled)
     data = RooDataSet(
         f"fitParData_{study.fit_model.GetName()}", "Fit Parameters DataSet", variables
     )
-    columns = _columns(study, variables, pulled)
-    data.add_columns({k: np.array(v, dtype=np.float64) for k, v in columns.items()})
+    columns = _columns(study, pulled)
+    empty = np.array([], dtype=np.float64)
+    data.add_columns({v.GetName(): columns.get(v.GetName(), empty) for v in variables})
     return data
 
 
