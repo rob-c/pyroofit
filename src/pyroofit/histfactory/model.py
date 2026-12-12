@@ -33,7 +33,7 @@ __all__ = ["Data", "Sample"]
 
 
 def _address(hist: Any) -> str:
-    """``os << pointer``: a histogram's address, ``0x0`` for none."""
+    """``os << pointer``: a histogram's address, ``0`` for none."""
     from pyroofit.printing import NULL_POINTER
 
     return address(hist) if hist is not None else NULL_POINTER[0]
