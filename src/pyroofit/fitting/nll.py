@@ -187,7 +187,9 @@ class RooNLLVar(RooAbsReal):
                     for part, over in reversed(normalised_parts(self.pdf, self.nset)):
                         part.announce_compiled(over, self.rng)
                 for constraint in reversed(self.constraints):  # last first, as RooFit compiles
-                    announce(constraint, self._constrained(constraint) & constraint.dependents())
+                    if not constraint.selfNormalized():
+                        over = self._constrained(constraint) & constraint.dependents()
+                        announce(constraint, over)
             self._trace.tell()
             return self._evaluate()
 
