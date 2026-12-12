@@ -28,6 +28,8 @@ def normalised_parts(pdf: Any, names: frozenset[str]) -> list[tuple[Any, frozens
     sum's components and a product's independent factors, not the sum or product itself."""
     if getattr(pdf, "announces_no_integral", False):
         return []
+    if pdf.InheritsFrom("RooExtendPdf"):  # a number beside the density that is normalised
+        return normalised_parts(pdf.pdf, names)
     if pdf.InheritsFrom("RooAddPdf"):
         parts = [(one, names) for one in pdf.pdfList()]
     elif pdf.InheritsFrom("RooProdPdf") and not pdf._conditional:
