@@ -21,6 +21,7 @@ draws numbers too - before the first event is drawn, as in RooFit.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -65,10 +66,12 @@ class NumericContext(Context):
         keys = [one.GetName() for one in self.order]
 
         norm = pdf.norm({}, names)  # constant while the parameters are: RooFit caches it too
+        # what normalises itself has a value of its own for the variables it is a density of
+        value = partial(pdf.value, nset=names) if pdf.selfNormalized() else pdf.compute
 
         def density(points: Any) -> Any:
             ctx = {key: points[:, i] for i, key in enumerate(keys)}
-            return np.broadcast_to(pdf.compute(ctx) / norm, (len(points),))
+            return np.broadcast_to(value(ctx) / norm, (len(points),))
 
         self.sampler = sampler(pdf, names, density, self.order, generator())
 

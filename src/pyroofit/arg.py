@@ -333,9 +333,10 @@ class RooAbsArg(RooPrintable, Written):
             stack[0:0] = node.connected_servers() if connected else node.servers()
 
     def _walked(self) -> list[RooAbsArg]:
-        """:meth:`_walk`, remembered until the graph changes."""
+        """:meth:`_walk`, remembered until the graph changes - and by this node alone: a copy
+        starts with all its original holds, and its own walk begins at itself."""
         cached = self.__dict__.get("_walk_cache")
-        if cached is None or cached[0] != _GRAPH[0]:
+        if cached is None or cached[0] != _GRAPH[0] or cached[1][0] is not self:
             cached = (_GRAPH[0], list(self._walk()))
             self.__dict__["_walk_cache"] = cached
         return cached[1]
