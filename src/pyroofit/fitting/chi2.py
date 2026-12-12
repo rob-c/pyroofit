@@ -38,10 +38,10 @@ class RooChi2Var(RooAbsReal):
         self.etype = etype
         self.extended = extended
         self.nset = frozenset(one.GetName() for one in pdf.getObservables(data))
-        self.offset = False
+        self.offset = self.bin_offset = False
 
-    def _parameters(self, observables: Any) -> RooArgSet:
-        return RooArgSet(self.pdf.getParameters(self.data))
+    def _parameters(self, observables: Any, strip: bool = True) -> RooArgSet:
+        return RooArgSet(self.pdf.getParameters(self.data, strip))
 
     def defaultErrorLevel(self) -> float:
         return 1.0

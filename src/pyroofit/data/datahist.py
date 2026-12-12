@@ -517,6 +517,22 @@ class RooDataHist(RooAbsData):
             return float(self._grid_weights()[found]) if found >= 0 else 0.0
         return super().weight()
 
+    def weightError(self, etype: Any = 0) -> float:
+        """The error of the bin loaded last: the mean of its Poisson interval's two, the root
+        of its squared weights for ``SumW2``, or nothing."""
+        kind = int(etype)
+        if kind == 1:
+            return math.sqrt(self.weightSquared())
+        if kind == 2:
+            return 0.0
+        if kind != 0:
+            raise ValueError(f"RooDataHist::weightError({self._name}) error type "
+                             f"{'Auto' if kind == 3 else 'Expected'} not allowed here")  # fmt: skip
+        from ..plot.hist import poisson_interval
+
+        low, high = poisson_interval(int(self.weight() + 0.5))
+        return 0.5 * (high - low)
+
     def get(self, index: Any = None) -> Any:
         """``get(i)``: the bin ``i``'s centre loaded into the variables - or, of a set of them,
         the bin holding that point (``get(RooArgSet(x, y))``), as ``weight()`` then reads it."""
@@ -578,6 +594,11 @@ class RooDataHist(RooAbsData):
     def sum_in(self, ranges: dict[str, tuple[float, float]], correctForBinSize: bool) -> float:
         """``sum(sumSet, sliceSet, correctForBinSize, inverseBinCor, ranges)`` over every
         variable: each bin counts for the part of it inside ``ranges``."""
+        weights = self._weights * (self.binVolumes() if correctForBinSize else 1.0)
+        return float(math.fsum(weights * self.shares_in(ranges)))
+
+    def shares_in(self, ranges: dict[str, tuple[float, float]]) -> np.ndarray[Any, Any]:
+        """The part of each bin that is inside ``ranges``."""
         share = np.ones([one.numBins() for one in self._vars])
         for axis, var in enumerate(self._vars):
             if var.GetName() not in ranges:
@@ -588,8 +609,7 @@ class RooDataHist(RooAbsData):
             outside = (edges[1:] < low) | (edges[:-1] > high)
             part = np.where(outside, 0.0, inside / (edges[1:] - edges[:-1]))
             share = share * np.expand_dims(part, [n for n in range(share.ndim) if n != axis])
-        weights = self._weights * (self.binVolumes() if correctForBinSize else 1.0)
-        return float(math.fsum(weights * share.reshape(-1)))
+        return np.asarray(share.reshape(-1))
 
     def printValue(self) -> str:
         return f"{self.numEntries()} bins ({g(self.sumEntries())} weights)"

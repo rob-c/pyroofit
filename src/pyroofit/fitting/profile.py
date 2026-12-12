@@ -61,9 +61,9 @@ class RooProfileLL(RooAbsReal):
         """The likelihood's parameters - constant or not - but none of the data's observables."""
         return RooArgSet(self._nll.getParameters()).sorted_copy()
 
-    def _parameters(self, observables: Any) -> RooArgSet:
+    def _parameters(self, observables: Any, strip: bool = True) -> RooArgSet:
         """The likelihood's parameters: RooFit finds them through it, its value server."""
-        return RooArgSet(self._nll.getParameters(observables))
+        return RooArgSet(self._nll.getParameters(observables, strip))
 
     def setAlwaysStartFromMin(self, flag: bool) -> None:
         self._start_from_min = bool(flag)

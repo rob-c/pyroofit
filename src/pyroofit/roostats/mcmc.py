@@ -71,6 +71,9 @@ class MCMCInterval(ConfInterval):
     def SetUseKeys(self, flag: bool) -> None:
         self._use_keys = bool(flag)
 
+    def GetUseKeys(self) -> bool:
+        return self._use_keys
+
     def SetUseSparseHist(self, flag: bool) -> None:
         self._use_sparse = bool(flag)
 
@@ -116,15 +119,13 @@ class MCMCInterval(ConfInterval):
 
     # -- the shortest interval: the chain's histogram -----------------------------
 
-    def _refuse_unported(self) -> None:
+    def _refuse_unported(self, what: str) -> None:
         from pyroofit import errors as _errors
 
-        if self._use_keys or self._use_sparse:
-            what = "a keys density (RooNDKeysPdf)" if self._use_keys else "a sparse histogram"
-            raise _errors.unsupported_error(
-                f"MCMCInterval finds its shortest interval from {what} in ROOT; xrdroot finds it "
-                "from the chain's binned histogram only - leave SetUseKeys and SetUseSparseHist off"
-            )
+        raise _errors.unsupported_error(
+            f"MCMCInterval finds its shortest interval from {what} in ROOT; xrdroot finds it "
+            "from the chain's binned histogram only - leave SetUseKeys and SetUseSparseHist off"
+        )
 
     def _histogram(self) -> Any:
         """``CreateDataHist``: the chain's weights binned in the parameters, burn-in dropped -
@@ -160,7 +161,8 @@ class MCMCInterval(ConfInterval):
 
     def _by_hist(self) -> None:
         """``DetermineByDataHist``: the weight the highest bins must reach to hold the level."""
-        self._refuse_unported()
+        if self._use_sparse:
+            self._refuse_unported("a sparse histogram")
         if self._bins is None:
             self._bins = self._histogram()
         if self._bins is None:
@@ -184,6 +186,40 @@ class MCMCInterval(ConfInterval):
             i -= 1
         running = self._settle(weights, order, i, running)
         self._hist_cl = running / total
+
+    # -- the shortest interval: a keys density of the chain ------------------------
+
+    def GetPosteriorKeysPdf(self) -> Any:
+        """The keys density of the chain's points: ``None``, and ROOT's error, of a chain that
+        its burn-in is the whole of. ROOT's estimate of any other is not made here."""
+        if self._burn_in < self._chain.Size():
+            self._refuse_unported("a keys density (RooNDKeysPdf)")
+        log(None, ERROR, "InputArguments", "MCMCInterval::CreateKeysPdf: creation of Keys PDF "
+            "failed: Number of burn-in steps (num steps to ignore) >= number of steps in Markov "
+            "chain.")  # fmt: skip
+
+    def GetKeysPdfCutoff(self) -> float:
+        """The density the interval is above: minus infinity, ``-1 / 0``, where there is none."""
+        self.GetPosteriorKeysPdf()
+        return -math.inf
+
+    def GetKeysMax(self) -> float:
+        self._no_keys("KeysMax(): couldn't find Keys max value", "0")
+        return 0.0
+
+    def _keys_limit(self, param: Any, upper: bool) -> float:
+        side, end = ("Upper", "getMax") if upper else ("Lower", "getMin")
+        self._no_keys(f"{side}LimitByKeys(): couldn't find {side.lower()} limit", f"param.{end}()")
+        return float(param.getMax() if upper else param.getMin())
+
+    def _no_keys(self, what: str, returned: str) -> None:
+        """What is said of an answer read off a density that could not be made: ROOT tries twice,
+        for the cutoff and for its histogram of the density."""
+        for _ in range(2):
+            self.GetPosteriorKeysPdf()
+        log(None, ERROR, "Eval", f"in MCMCInterval::{what}, check that the number of burn in "
+            "steps < number of total steps in the Markov chain.  Returning "
+            f"{returned}")  # fmt: skip
 
     def _settle(self, weights: list[float], order: list[int], i: int, running: float) -> float:
         """The bins tied with the cutoff: counted in, when strict - else the cutoff raised."""
@@ -265,7 +301,9 @@ class MCMCInterval(ConfInterval):
         self._vec_weight = _running_sum(weights[i] for i in chosen)
 
     def _determine(self) -> None:
-        if self._type == kShortest:
+        if self._type == kShortest and self._use_keys:
+            self.GetPosteriorKeysPdf()
+        elif self._type == kShortest:
             self._by_hist()
         elif self._type == kTailFraction:
             self._tail_fraction()
@@ -277,14 +315,14 @@ class MCMCInterval(ConfInterval):
 
     def LowerLimit(self, param: Any) -> float:
         if self._type == kShortest:
-            return self._hist_limit(param, False)
+            return (self._keys_limit if self._use_keys else self._hist_limit)(param, False)
         if self._tf[0] == -math.inf:
             self._tail_fraction()
         return self._tf[0]
 
     def UpperLimit(self, param: Any) -> float:
         if self._type == kShortest:
-            return self._hist_limit(param, True)
+            return (self._keys_limit if self._use_keys else self._hist_limit)(param, True)
         if self._tf[1] == math.inf:
             self._tail_fraction()
         return self._tf[1]

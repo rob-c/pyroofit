@@ -306,18 +306,34 @@ def test_a_projection_says_the_integrals_it_is_made_of(heard: Any) -> None:
     nll.getVal()
     assert heard("NumericIntegration") == [H_XY, _said("h_Int[y]", "y")]
     product = made.product.createProjection(over)
-    assert heard("NumericIntegration") == []
+    assert heard("NumericIntegration") == [K_Y]  # normalised over y, to find its inputs
     product.getVal(on)
-    assert heard("NumericIntegration") == [K_Y, E_X]
+    assert heard("NumericIntegration") == [E_X]
 
 
 def test_a_projected_conditional_product_says_its_joint_integral(heard: Any) -> None:
     made = Numerical()
     given = RooCmdArg("Conditional", RooArgSet(made.h), RooArgSet(made.x))
     projected = RooProdPdf("c", "c", RooArgSet(made.k), given).createProjection(RooArgSet(made.y))
+    assert heard("NumericIntegration") == [K_Y]
     projected.getVal(RooArgSet(made.x))
-    said = heard("NumericIntegration")
-    assert len(said) == 1 and said[0].endswith("RooIntegrator1D to calculate Int(y)")
+    joint = _said("SPECINT[k_NORM[y]_X_h_NORM[x]]_Int[y]", "y")
+    assert heard("NumericIntegration") == [_said("h_Int[x]", "x"), joint]
+
+
+def test_a_factor_projected_in_part_is_normalised_before_the_others(heard: Any) -> None:
+    """ROOT 6.40.04's order: making ``t``'s integral over ``y`` alone evaluates ``t``, and only
+    then is the whole product evaluated."""
+    made = Numerical()
+    z, a = RooRealVar("z", "z", 0, 10), RooRealVar("a", "a", 0.1, 0, 1)
+    t = RooGenericPdf("t", "1+a*y*z", RooArgList(made.y, z, a))
+    projected = RooProdPdf("et", "et", RooArgSet(made.e, t)).createProjection(RooArgSet(made.y))
+    assert heard("NumericIntegration") == [_said("t_Int[y]", "y")]
+    sequence = [_said("t_Int[y,z]", "y,z"), E_X, _said("t_Int[y]_Norm[y,z]", "y")]
+    projected.getVal(RooArgSet(made.x, z))
+    assert heard("NumericIntegration") == sequence
+    projected.generate(RooArgSet(made.x, z), 3)  # its copies, for the density and the sampler
+    assert heard("NumericIntegration") == sequence * 2
 
 
 def test_a_projection_floats_nothing_it_integrates_over() -> None:
@@ -327,7 +343,7 @@ def test_a_projection_floats_nothing_it_integrates_over() -> None:
     part = made.h.createIntegral(RooArgSet(made.y), RooArgSet(made.y, made.x))
     assert part.GetName() == "h_Int[y]_Norm[x,y]"
     assert part.getVariables().names() == ["b", "x"]
-    assert part.getVariables(False).names() == ["b", "x", "y"]
+    assert part.getVariables(False).names() == ["b", "x"]  # ROOT 6.40.04 has y in neither
 
 
 # -- each event's own integral ----------------------------------------------------

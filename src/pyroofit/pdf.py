@@ -79,6 +79,10 @@ class RooAbsPdf(RooAbsReal):
     def selfNormalized(self) -> bool:
         return False
 
+    def divided_in_fit(self) -> bool:
+        """Whether a fit divides this by its integral: what normalises itself it takes as it is."""
+        return not self.selfNormalized()
+
     def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
         """The formula divided by its integral over ``nset``, in ``rng`` or the norm range."""
         raw = self.compute(ctx)
@@ -175,17 +179,22 @@ class RooAbsPdf(RooAbsReal):
         return value_of(self.value({}, names))
 
     def _announce_norm(self, names: frozenset[str]) -> None:
-        """The normalisation integral over ``names``, said the first time this density makes it -
-        once per set, as its normalisation cache keeps one."""
+        """The normalisation integral over ``names``, said the first time this density makes it."""
         from .integration import announce
 
-        owner, made = self.__dict__.get("_norms_made", (None, set()))
-        if owner != id(self):  # a copy's cache is its own, and starts empty, as a clone's does
-            made = set()
-            self.__dict__["_norms_made"] = (id(self), made)
-        if names not in made:
-            made.add(names)
+        if self._first_time(names):
             announce(self, names & self.dependents())
+
+    def _first_time(self, made: Any) -> bool:
+        """Whether this density has yet to make an integral - its normalisation over a set, say:
+        once each, as its cache keeps it."""
+        owner, kept = self.__dict__.get("_norms_made", (None, set()))
+        if owner != id(self):  # a copy's cache is its own, and starts empty, as a clone's does
+            kept = set()
+            self.__dict__["_norms_made"] = (id(self), kept)
+        first = made not in kept
+        kept.add(made)
+        return first
 
     def announce_compiled(self, names: frozenset[str], rng: Any) -> None:
         """What a likelihood's copy of this density, compiled for ``names``, says it makes."""
@@ -218,10 +227,14 @@ class RooAbsPdf(RooAbsReal):
         """``RooNormalizedPdf``'s name: ``g_over_g_Int[x]``, or ``g_over_g_Int[x|left,right]``."""
         from .integration import integral_name
 
-        if self.selfNormalized():
+        if not self.divided_in_fit():
             return self._name
         names = frozenset(one.GetName() for one in as_list(observables)) & self.dependents()
         return f"{self._name}_over_{integral_name(self, names, rng)}"
+
+    def getCorrection(self) -> float:
+        """What a likelihood adds for the density's own sake - a choice's number of parameters."""
+        return 0.0
 
     # -- extended densities -------------------------------------------------------
 
@@ -248,11 +261,20 @@ class RooAbsPdf(RooAbsReal):
     def expectedEvents(self, nset: Any = None) -> float:
         return self.expected(names_in(nset) or frozenset())
 
-    def extendedTerm(self, observed: float, expected: float, sumw2: float = 0.0) -> float:
-        """``RooAbsPdf::extendedTerm``: the Poisson term of an extended likelihood."""
+    def extendedTerm(
+        self, observed: float, expected: float, sumw2: float = 0.0, doOffset: bool = False
+    ) -> float:
+        """``RooAbsPdf::extendedTerm``: the Poisson term of an extended likelihood - with
+        ``doOffset``, less what it is when the events expected are those observed."""
         if abs(expected) < 1e-10 and abs(observed) < 1e-10:
             return 0.0
-        extra = fmuladd(-observed, math.log(expected), expected) if expected > 0 else math.nan
+        if expected <= 0:
+            extra = math.nan
+        elif doOffset:
+            ratio = math.log(expected) - math.log(observed)
+            extra = (expected - observed) - observed * ratio
+        else:
+            extra = fmuladd(-observed, math.log(expected), expected)
         if sumw2 != 0.0:
             extra *= sumw2 / observed
         return extra

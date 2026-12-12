@@ -46,7 +46,12 @@ def _say_library(pdf: Any) -> None:
 def _extended(pdf: Any, options: Commands) -> bool:
     """``interpretExtendedCmdArg``: extended if asked, or by default if the density can be."""
     if "Extended" in options:
-        return bool(options.get("Extended"))
+        asked = bool(options.get("Extended"))
+        if not asked and pdf.mustBeExtended():
+            log(pdf, ERROR, "InputArguments", "You used the Extended(false) option on a pdf where "
+                "the fit MUST be extended! The parameters are not well defined and you're getting "
+                "nonsensical results.")  # fmt: skip
+        return asked
     if pdf.canBeExtended():
         log(
             pdf,
@@ -77,7 +82,7 @@ def _constraints(
     carried = getattr(pdf, "constraint_terms", None)
     found = carried(observables, params, given is None) if carried is not None else []
     found += list(as_list(options.get("ExternalConstraints")))
-    names = sorted(one.GetName() for one in params)
+    names = [one.GetName() for one in params]
     if not found:
         return found, frozenset(names), {}
     names = _without_exclusive(pdf, found, names, observables)
@@ -207,9 +212,14 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
         f"RooAbsPdf::fitTo({normalized}) fixing normalization set for "
         "coefficient determination to observables in data",
     )
+    penalty = float(pdf.getCorrection())
+    if penalty > 0:
+        log(pdf, INFO, "Fitting", "[FitHelpers] Detected correction term from "
+            "RooAbsPdf::getCorrection(). Adding penalty to NLL.")  # fmt: skip
     _say_library(pdf)
+    offset = _offset_mode(options.get("Offset", 0, False))
     nll = RooNLLVar(
-        pdf,
+        _bin_sampled(pdf, data, options),
         data,
         extended=extended,
         rng=rng,
@@ -217,8 +227,10 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
         constraints=constraints,
         constrained=constrained,
         global_values=global_values,
-        name=f"nll_{normalized}_{data.GetName()}",
-        offset=bool(options.get("Offset", 0, False)),
+        name=f"nll_{normalized}_{data.GetName()}{'_corrected' if penalty > 0 else ''}",
+        offset=offset == "initial",
+        bin_offset=offset == "bin",
+        penalty=max(penalty, 0.0),
         copies=fitted,
     )
     nll.wrapper_name = "RooEvaluatorWrapper"
@@ -227,22 +239,71 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
     return nll
 
 
+def _offset_mode(given: Any) -> str:
+    """``Offset``'s mode, named in any case, or a ``bool`` for the likelihood's first value."""
+    if isinstance(given, str) or hasattr(given, "Data"):
+        return str(given).lower()
+    return "initial" if given else "none"
+
+
+def _bin_sampled(pdf: Any, data: Any, options: Commands) -> Any:
+    """``IntegrateBins``: the density - or each channel's - averaged over the data's bins."""
+    precision = float(options.get("IntegrateBins", 0, -1.0))
+    if precision < 0:
+        return pdf
+    if pdf.InheritsFrom("RooSimultaneous"):
+        pdf.wrapPdfsInBinSamplingPdfs(data, precision)
+        return pdf
+    from ..pdfs.binsampling import bin_sampled
+
+    return bin_sampled(pdf, data, precision)
+
+
 def fit_to(pdf: Any, data: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
     """``pdf.fitTo(data, options...)``: the fit, and its result if ``Save()`` was given."""
     options = commands(args, kwargs)
     options.warn_duplicates(f"fitTo({pdf.GetName()})")
     nll = nll_options(pdf, data, options)
     sumw2 = _sumw2_option(pdf, data, options)
+    if _at_odds(pdf, options, sumw2):
+        return None
     minimizer = RooMinimizer(nll)
     _configure(minimizer, options)
     minimizer.minimize(options.get("Minimizer", 0, ""), options.get("Minimizer", 1, ""))
     if options.get("Hesse", 0, True):
         minimizer.hesse()
-    quality = _sumw2_corrected(pdf, minimizer, nll) if sumw2 == 1 and minimizer.params else None
+    quality = _corrected(pdf, data, minimizer, nll, options) if minimizer.params else None
     minos = options.get("Minos")
     if minos:
         minimizer.minos(None if minos is True else minos)
     return _saved(pdf, data, minimizer, quality) if options.get("Save", 0, False) else None
+
+
+def _at_odds(pdf: Any, options: Commands, sumw2: int) -> bool:
+    """Whether the fit is asked for errors of two kinds that exclude each other, and said so."""
+    asymptotic = bool(options.get("AsymptoticError", 0, False))
+    prefix = f"RooAbsPdf::fitTo({pdf.GetName()}): "
+    if options.get("Minos") and (asymptotic or sumw2 == 1):
+        log(pdf, ERROR, "InputArguments", f"{prefix} sum-of-weights and asymptotic error "
+            "correction do not work with MINOS errors. Not fitting.")  # fmt: skip
+        return True
+    if asymptotic and sumw2 == 1:
+        log(pdf, ERROR, "InputArguments", f"{prefix}ERROR: Cannot compute both asymptotically "
+            "correct and SumW2 errors.")  # fmt: skip
+        return True
+    return False
+
+
+def _corrected(pdf: Any, data: Any, minimizer: RooMinimizer, nll: RooNLLVar,
+               options: Commands) -> int | None:  # fmt: skip
+    """The covariance corrected for the weights, if asked, and its quality then."""
+    if options.get("AsymptoticError", 0, False):
+        from .asymptotic import corrected
+
+        return corrected(pdf, minimizer, data)
+    if int(options.get("SumW2Error", 0, -1)) == 1:
+        return _sumw2_corrected(pdf, minimizer, nll)
+    return None
 
 
 def _sumw2_option(pdf: Any, data: Any, options: Commands) -> int:

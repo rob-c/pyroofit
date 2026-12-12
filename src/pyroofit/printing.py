@@ -168,9 +168,11 @@ class RooPrintable:
         )
 
     def __str__(self) -> str:
-        return self.printStream(self.defaultPrintContents("I"), kInline)
+        """What PyROOT's ``print`` shows of a ``TNamed``: cling's name and title of it."""
+        name = getattr(self, "GetName", self.printName)()
+        return f"Name: {name} Title: {getattr(self, 'GetTitle', self.printTitle)()}"
 
     def cxx_ostream(self) -> str:
         """``std::cout << obj``: RooFit's ``operator<<``, the inline print - ``(a,b,c)`` for a
         set, whatever Python's ``print`` shows of it."""
-        return RooPrintable.__str__(self)
+        return self.printStream(self.defaultPrintContents("I"), kInline)
