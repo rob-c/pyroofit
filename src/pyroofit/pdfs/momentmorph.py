@@ -289,51 +289,49 @@ class RooMomentMorphFuncND(RooAbsReal):
         moments = self._moments(ctx)
         if not self._horizontal:
             return [[(1.0, 0.0)] * len(self.observables) for _ in moments]
-        means, widths = [], []
-        for index in range(len(self.observables)):
-            means.append(_added(shares, [one[index][0] for one in moments]))
-            widths.append(_added(shares, [one[index][1] for one in moments]))
-        if not all(widths):
+        middle = [_shared(shares, across) for across in zip(*moments, strict=True)]
+        if not all(width for _, width in middle):
             raise _errors.unsupported_error(
                 f"{self.GetName()} cannot be moved with this setting, which gives no fractions to "
                 "the inputs' means and widths (ROOT divides by zero here): use NonLinear or "
                 "NonLinearPosFractions, or useHorizontalMorphing(False)"
             )
-        found = []
-        for one in moments:
-            slopes = [width / total for (_, width), total in zip(one, widths, strict=True)]
-            found.append(
-                [
-                    (slope, mean - centre * slope)
-                    for (mean, _), centre, slope in zip(one, means, slopes, strict=True)
-                ]
-            )
-        return found
+        return [
+            [
+                (width / total, mean - centre * (width / total))
+                for (mean, width), (centre, total) in zip(one, middle, strict=True)
+            ]
+            for one in moments
+        ]
 
     def _morph(self, ctx: Context, names: frozenset[str], rng: Any) -> list[tuple[Any, ...]]:
-        """What the sum is made of at these parameters: each input that counts, its fraction, its
-        lines and its integral. A fit asks for the same parameters again and again, so the last
-        few are kept."""
-        at = tuple(float(one.compute(ctx)) for one in self.parameters)
-        others = self.dependents() - {one.GetName() for one in self.observables}
-        key: Any = (at, names, rng, *(float(self.variable(one).compute(ctx))
-                                      for one in sorted(others)))  # fmt: skip
-        found = self._morphs.get(key)
-        if found is None:
-            fractions, shares = self._fractions(at)
-            if self._pdf_mode:
-                total = _added(fractions, [1.0] * len(fractions))
-                fractions = [one / total for one in fractions]
-            lines = self._lines(ctx, shares)
-            found = []
-            for (moved, _), fraction, line in zip(self._inputs, fractions, lines, strict=True):
-                norm = moved.norm(names, ctx, line, rng) if names else 1.0
-                found.append((moved, fraction, line, norm))
-            if names >= {one.GetName() for one in self.observables} or not names:
-                if len(self._morphs) > KEPT:
-                    self._morphs.clear()
-                self._morphs[key] = found
-        return found
+        """What the sum is made of at these parameters. A fit asks for the same ones again and
+        again, so the last few are kept - unless the integrals are at one value of an
+        observable."""
+        observables = {one.GetName() for one in self.observables}
+        if names and not names >= observables:
+            return self._built(ctx, names, rng)
+        others = sorted(self.dependents() - observables)
+        key = (names, rng, *(float(self.variable(one).compute(ctx)) for one in others))
+        if key not in self._morphs:
+            if len(self._morphs) >= KEPT:
+                self._morphs.clear()
+            self._morphs[key] = self._built(ctx, names, rng)
+        return self._morphs[key]
+
+    def _built(self, ctx: Context, names: frozenset[str], rng: Any) -> list[tuple[Any, ...]]:
+        """Each input moved, with its fraction, its lines and its integral over ``names``."""
+        fractions, shares = self._fractions(
+            tuple(float(one.compute(ctx)) for one in self.parameters)
+        )
+        if self._pdf_mode:
+            total = _added(fractions, [1.0] * len(fractions))
+            fractions = [one / total for one in fractions]
+        lines = self._lines(ctx, shares)
+        return [
+            (moved, fraction, line, moved.norm(names, ctx, line, rng) if names else 1.0)
+            for (moved, _), fraction, line in zip(self._inputs, fractions, lines, strict=True)
+        ]
 
     def _summed(self, ctx: Context, names: frozenset[str], rng: Any) -> Any:
         total: Any = 0.0
@@ -344,9 +342,10 @@ class RooMomentMorphFuncND(RooAbsReal):
     def _each(self, ctx: Context, names: frozenset[str], rng: Any) -> Any:
         """The sum, once for each value of the parameters if the context has columns of them."""
         fixed = self.dependents() - {one.GetName() for one in self.observables}
-        columns = {k: v for k, v in ctx.items() if k in fixed and np.ndim(v)}
-        if not columns:
-            return self._summed(ctx, names, rng)
+        columns = [k for k, v in ctx.items() if k in fixed and np.ndim(v)]
+        return self._rows(ctx, columns, names, rng) if columns else self._summed(ctx, names, rng)
+
+    def _rows(self, ctx: Context, columns: list[str], names: frozenset[str], rng: Any) -> Any:
         shape = np.broadcast_shapes(*(np.shape(v) for v in ctx.values()))
         wide = {k: np.broadcast_to(v, shape).reshape(-1) for k, v in ctx.items()}
         rows = np.stack([wide[k] for k in columns], axis=-1)
@@ -370,7 +369,13 @@ class RooMomentMorphFuncND(RooAbsReal):
 KEPT = 64
 
 
-def _added(left: list[float], right: list[float]) -> float:
+def _shared(shares: list[float], moments: Iterable[tuple[float, float]]) -> tuple[float, float]:
+    """The mean and the width interpolated between the inputs' own."""
+    means, widths = zip(*moments, strict=True)
+    return _added(shares, means), _added(shares, widths)
+
+
+def _added(left: Sequence[float], right: Sequence[float]) -> float:
     """``RooAddition`` of the products of two lists, added in order."""
     total = 0.0
     for a, b in zip(left, right, strict=True):

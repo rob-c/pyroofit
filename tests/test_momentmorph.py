@@ -156,6 +156,9 @@ def test_a_morph_forgets_old_parameters_once_it_has_kept_enough(model: Model) ->
     assert 0 < len(made._morphs) <= KEPT
     model.m.setVal(0.7)
     assert made.getVal() == close(0.9270550631249)
+    kept = list(made._morphs.values())
+    assert made.getVal() == close(0.9270550631249)
+    assert all(a is b for a, b in zip(made._morphs.values(), kept, strict=True))  # not made again
 
 
 def test_a_copy_of_a_morph_moves_its_own_functions(model: Model) -> None:
