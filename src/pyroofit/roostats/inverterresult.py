@@ -15,12 +15,13 @@ from typing import Any
 
 from pyroofit.messages import ERROR, log
 
+from ..persisting import Written
 from .intervals import SimpleInterval
 
 __all__ = ["HypoTestInverterResult"]
 
 
-class HypoTestInverterResult(SimpleInterval):
+class HypoTestInverterResult(Written, SimpleInterval):
     """The scan: each value tried, its test, and the limits found from them."""
 
     kLinear, kSpline = 0, 1
@@ -37,15 +38,6 @@ class HypoTestInverterResult(SimpleInterval):
         self._x: list[float] = []
         self._results: list[Any] = []
         self._expected: list[Any] = []
-
-    def Write(self, name: Any = None, option: int = 0, bufsize: int = 0) -> int:
-        """``Write``: refused - a ROOT file of RooStats' results needs their streamers."""
-        from pyroofit import errors as _errors
-
-        raise _errors.unsupported_error(
-            "writing a HypoTestInverterResult into a ROOT file needs RooStats' class layouts, "
-            "which xrdroot does not write; read its limits and points off it instead"
-        )
 
     def Clone(self, name: Any = None) -> HypoTestInverterResult:
         """A copy - ``TObject::Clone``'s, streamed: the limits found so far too."""

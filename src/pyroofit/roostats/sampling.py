@@ -15,12 +15,13 @@ from typing import Any
 import numpy as np
 
 from ..hooks import numbers
+from ..persisting import Written
 from .intervals import Named
 
 __all__ = ["SamplingDistribution"]
 
 
-class SamplingDistribution(Named):
+class SamplingDistribution(Written, Named):
     """The sampled values of a test statistic, with their weights."""
 
     def __init__(self, name: Any = "SamplingDistribution_DefaultName",

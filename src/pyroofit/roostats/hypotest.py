@@ -17,6 +17,7 @@ from typing import Any
 from pyroofit import cout
 from pyroofit.printing import g
 
+from ..persisting import Written
 from .intervals import Named
 from .utils import PValueToSignificance
 
@@ -27,7 +28,7 @@ class _Cell:
     value = 0.0
 
 
-class HypoTestResult(Named):
+class HypoTestResult(Written, Named):
     """The result of a hypothesis test: two p-values, and the distributions they came from."""
 
     def __init__(self, name: Any = "", nullp: float = math.nan, altp: float = math.nan) -> None:

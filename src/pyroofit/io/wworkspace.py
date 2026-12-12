@@ -1,8 +1,9 @@
 """A RooFit object's key and its ProcessID preserve proxy references in native ROOT files.
 
-A workspace, a dataset, a fit result, a variable, a density or a collection of them is written
-as ROOT writes it on its own: :data:`RECORDS` makes its record, and :func:`write_object` puts
-it in a directory, with the process identity every node's list of proxies names.
+A workspace, a dataset, a fit result, a variable, a density or a collection of them, or one of
+RooStats' results, is written as ROOT writes it on its own: :data:`RECORDS` makes its record,
+and :func:`write_object` puts it in a directory, with the process identity every node's list of
+proxies names.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from .wdata import binned, dataset
 from .wfit import fit_result
 from .wnodes import Nodes
 from .wplot import frame
+from .wresults import hypothesis_test, inverted, sampling
 from .wstream import Writer
 
 
@@ -115,6 +117,9 @@ RECORDS: dict[str, Callable[[Nodes, Any], Streamed]] = {
     "RooDataSet": dataset,
     "RooFitResult": fit_result,
     "RooPlot": frame,
+    "RooStats::HypoTestInverterResult": inverted,
+    "RooStats::HypoTestResult": hypothesis_test,
+    "RooStats::SamplingDistribution": sampling,
     "RooWorkspace": _workspace_record,
 }
 
