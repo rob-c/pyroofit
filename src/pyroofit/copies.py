@@ -23,12 +23,19 @@ _ACTIVE: list[dict[int, Any]] = []
 
 
 def copies_of(top: Any, purpose: str, nset: frozenset[str]) -> dict[int, Any]:
-    """The state of each node under ``top`` that keeps one, as a clone made to ``purpose`` has."""
+    """The state of each node under ``top`` that keeps one, as a clone made to ``purpose`` has.
+
+    What is projected out of a density is integrated with ``nset``: the density under a
+    projection is normalised over both.
+    """
     found: dict[int, Any] = {}
+    projected: dict[int, frozenset[str]] = {}
     for node in top._walk():
+        for inner in node._walk() if hasattr(node, "projected_out") else ():
+            projected[id(inner)] = projected.get(id(inner), frozenset()) | node.projected_out
         make = getattr(node, "copy_for", None)
         if make is not None:
-            found[id(node)] = make(purpose, nset)
+            found[id(node)] = make(purpose, nset | projected.get(id(node), frozenset()))
     return found
 
 

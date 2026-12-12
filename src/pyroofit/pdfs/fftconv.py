@@ -82,8 +82,7 @@ class _Caches:
         conv = self.conv
         made = FFTCache(conv, conv.actual_observables(nset), nset)
         made.weights({})
-        if nset not in self.slots:
-            self.slots.append(nset)
+        self.reserve(nset)
         self.made[nset] = made
         ordered = conv.ordered(nset)
         name = conv.cache_name(made.hist_obs, ordered)
@@ -94,6 +93,11 @@ class _Caches:
         if nset and self.purpose != "fit" and not made.analytic_over(nset):
             said_numeric(conv, ordered, f"{name}_Int[{','.join(ordered)}]")
         return made
+
+    def reserve(self, nset: frozenset[str]) -> None:
+        """A slot for ``nset``, if it has none: what decides the code a later cache announces."""
+        if nset not in self.slots:
+            self.slots.append(nset)
 
     def sterilize(self) -> None:
         self.made.clear()
@@ -287,6 +291,36 @@ class RooFFTConvPdf(RooAbsPdf):
             return self.compute(ctx)
         caches = self._active()
         return self._norm(caches, caches.cache(names), names, ctx, rng)
+
+    def fraction(
+        self, names: frozenset[str], ctx: Context, nset: Any, rng: Any, norm_rng: Any = None
+    ) -> Any:
+        """``analyticalIntegralWN``: a projection sums the cache made for the whole of ``nset``,
+        not one of the projected observables alone - which would hold, at each value of the
+        rest, densities normalised there."""
+        over = frozenset(nset or ()) & self.dependents()
+        caches = self._active()
+        narrowed = self._narrowed(names, rng) or self._narrowed(over, norm_rng)
+        cache = None if narrowed else caches.cache(over)
+        if cache is None or not cache.analytic_over(names):
+            return super().fraction(names, ctx, nset, rng, norm_rng)
+        if caches.purpose == "fit":
+            # The fit evaluates the density its integral is made of too - which is no copy of the
+            # density but the density itself, whose later copies have a slot for that cache.
+            caches.cache(frozenset())
+            self._caches.reserve(frozenset())
+        return cache.summed(names, ctx) / self.norm(ctx, over)
+
+    def _narrowed(self, names: frozenset[str], rng: Any) -> bool:
+        """Whether ``rng`` is less than the whole of any of ``names``."""
+        return bool(rng) and any(
+            "," in str(rng) or self.bounds(name, rng) != self.bounds(name, None)
+            for name in names & self.dependents()
+        )
+
+    def prepare_projection(self, names: frozenset[str]) -> None:
+        """What finding how to integrate over ``names`` makes: a cache for those alone."""
+        self._caches.cache(names)
 
     def _norm(
         self, caches: _Caches, cache: FFTCache, names: frozenset[str], ctx: Context, rng: Any

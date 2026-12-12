@@ -123,3 +123,21 @@ def announce_average(pdf: Any, frame: Any, made: View) -> None:
             f"{frame.getPlotVar().GetName()} averages using data variables "
             f"({','.join(made.averaged)})",
         )
+
+
+def announce_data(pdf: Any, made: View) -> None:
+    """What is said of the data a curve is averaged over: that only some of its variables are
+    needed, and - as a fit does - which library the average is worked out with."""
+    from ..fitting.fit import _say_library
+
+    if not made.averaged:
+        return
+    if len(made.averaged) < len(as_list(made.data.get())):
+        log(
+            pdf,
+            INFO,
+            "Plotting",
+            f"RooAbsReal::plotOn({pdf.GetName()}) only the following components of the "
+            f"projection data will be used: ({','.join(made.averaged)})",
+        )
+    _say_library(pdf)

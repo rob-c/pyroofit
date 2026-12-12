@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from ..integration import announce
 from ..messages import ERROR, log
 from ..rng import generator
 
@@ -67,6 +68,7 @@ def binned(pdf: Any, variables: list[Any], count: Any, options: Any) -> Any:
         return None
     hist = RooDataHist(options.get("Name") or "genData", "genData", variables)
     ctx = {name: hist.column(name) for name in names}
+    announce(pdf, names, normalising=True)  # the normalisation the bins are filled with
     weights = np.asarray(pdf.value(ctx, names), dtype=np.float64) * hist.binVolumes()
     values = _contents(weights, total, expected_data, extended)
     hist._weights = values

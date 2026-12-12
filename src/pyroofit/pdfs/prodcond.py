@@ -79,10 +79,13 @@ def _separate(
     rng: Any,
     norm_rng: Any,
 ) -> Any:
-    """The factors integrated each on its own: over its part of ``names``, or just its value."""
+    """The factors integrated each on its own: over its part of ``names``, or just its value -
+    and one of none of the normalisation observables left out, as it is of the product's value."""
     found: Any = 1.0
     for factor in factors:
         own = _own(pdf, factor, nset)
+        if nset and not own:
+            continue
         part = names & own
         found = found * (
             factor.fraction(part, ctx, own, rng, norm_rng)

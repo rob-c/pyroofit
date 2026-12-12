@@ -187,6 +187,12 @@ class RooAbsPdf(RooAbsReal):
             made.add(names)
             announce(self, names & self.dependents())
 
+    def announce_compiled(self, names: frozenset[str], rng: Any) -> None:
+        """What a likelihood's copy of this density, compiled for ``names``, says it makes."""
+        from .integration import announce
+
+        announce(self, names, rng)
+
     def getNorm(self, nset: Any = None) -> float:
         names = names_in(nset)
         return 1.0 if not names else value_of(self.norm({}, names))

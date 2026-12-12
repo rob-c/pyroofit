@@ -70,6 +70,16 @@ def unmarked() -> Iterator[None]:
         MARKING[0] = before
 
 
+def _part_of(
+    pdf: Any, part: frozenset[str], ctx: Context, nset: frozenset[str], ranges: tuple[Any, Any]
+) -> Any:
+    """A factor integrated over its ``part`` of the variables, or its value if it has none."""
+    rng, norm_rng = ranges
+    if part:
+        return pdf.fraction(part, ctx, nset, rng, norm_rng)
+    return pdf.value(ctx, nset, norm_rng)
+
+
 class RooProdPdf(RooAbsPdf):
     """A product of densities."""
 
@@ -143,11 +153,15 @@ class RooProdPdf(RooAbsPdf):
             return False
         return sum(1 for pdf in self.pdfs if self.factor_nset(pdf, nset)) > 1
 
+    def _normalised_whole(self, nset: frozenset[str], rng: Any) -> bool:
+        """Whether the product has one normalisation, and not one for each factor."""
+        return self._boxes(nset, rng) or not self._factorizes(nset)
+
     def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
         if not nset:
             return self.compute(ctx)
         nset = frozenset(nset)
-        if self._boxes(nset, rng) or not self._factorizes(nset):
+        if self._normalised_whole(nset, rng):
             return super().value(ctx, nset, rng)
         found: Any = 1.0
         for pdf in self.pdfs:
@@ -181,20 +195,20 @@ class RooProdPdf(RooAbsPdf):
                 for part in str(rng).split(",")
                 if part
             )
-        if not self._factorizes(nset):
+        if self._normalised_whole(nset, norm_rng):
             return super().fraction(names, ctx, nset, rng, norm_rng)
         if self._conditional:
             return prodcond.fraction(self, frozenset(names), ctx, nset, rng, norm_rng)
         found: Any = 1.0
-        for pdf in self.pdfs:
-            mine = self.factor_nset(pdf, nset)
-            part = names & mine
-            found = found * (
-                pdf.fraction(part, ctx, mine, rng, norm_rng)
-                if part
-                else pdf.value(ctx, mine, norm_rng)
-            )
+        for pdf, mine in self._taking_part(nset):
+            found = found * _part_of(pdf, names & mine, ctx, mine, (rng, norm_rng))
         return found
+
+    def _taking_part(self, nset: frozenset[str]) -> list[tuple[Any, frozenset[str]]]:
+        """The factors and what each is normalised over, less - as the value leaves them out -
+        those of none of ``nset``; every factor, if there is no ``nset``."""
+        mine = [(pdf, self.factor_nset(pdf, nset)) for pdf in self.pdfs]
+        return [one for one in mine if one[1] or not nset]
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         """A product of factors of separate observables integrates factor by factor - with
