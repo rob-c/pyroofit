@@ -201,7 +201,8 @@ def _histogram_supported(node: Any) -> bool:
 
 
 def _configured(nll: Any) -> bool:
-    return bool(nll.binned and not nll.rng and not nll.offset and not nll._copies)
+    plain = not (nll.offset or nll.bin_offset or nll.penalty)
+    return bool(nll.binned and plain and not nll.rng and not nll._copies)
 
 
 def _parameter_types(nll: Any, parameters: Any) -> bool:

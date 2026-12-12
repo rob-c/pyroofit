@@ -14,7 +14,8 @@ from typing import Any
 
 from .cmdargs import RooCmdArg, commands
 from .collections import RooArgSet, as_list
-from .messages import PROGRESS, SERVICE, WARNING, log
+from .messages import ERROR, PROGRESS, SERVICE, WARNING, log
+from .printing import g
 from .rng import generator
 from .variables import RooRealVar
 
@@ -44,7 +45,12 @@ class RooMCStudy:
         self.fit_init = [p.clone(p.GetName()) for p in self.fit_params]
         self._generator = None if self.binned else _generator(model, self.observables)
         self.modules: list[Any] = []
-        self.module_columns: dict[str, float] = {}
+        #: The minimum the last good fit reached, as the modules are to compare theirs with.
+        self.nll = 0.0
+        self.module_variables: list[Any] = []
+        self.module_columns: dict[str, list[float]] = {}
+        #: The generator's parameter each fitted one is compared to for its pull, by name.
+        self.truths: dict[str, str] | None = None
         self.last_sample: Any = None
         self.results: list[Any] = []
         self.samples: list[Any] = []
@@ -62,8 +68,8 @@ class RooMCStudy:
         it can read the sample that was just generated.
         """
         module.study = self
-        module.initializeInstance()
-        self.modules.append(module)
+        if module.initializeInstance():
+            self.modules.append(module)
         return module
 
     def _tell_modules(self, hook: str, *arguments: Any) -> None:
@@ -102,6 +108,8 @@ class RooMCStudy:
         if self.silence:
             SERVICE.setGlobalKillBelow(PROGRESS)
         prescale = int(samples / 100) if samples > 100 else 1
+        self.rows, self.results, self.gen_values = [], [], []
+        self.module_variables, self.module_columns = [], {}
         self._tell_modules("initializeRun", samples)
         try:
             while samples:
@@ -110,40 +118,45 @@ class RooMCStudy:
                     log(
                         self.fit_model, PROGRESS, "Generation", f"RooMCStudy::run: sample {samples}"
                     )
-                self._tell_modules("processBeforeGen", samples)
-                sample = self._sample(events)
-                if keep:
-                    self.samples.append(sample)
-                if fit:
-                    self._fit_sample(sample)
+                self._one(self._sample(events, samples), samples, keep, fit)
+            self._collect_modules()
             if fit:
                 self._check_pulls()
         finally:
             SERVICE.setGlobalKillBelow(before)
-        self._collect_modules()
         self._data = None
         return False
 
-    def _collect_modules(self) -> None:
-        """What the modules found, one set of columns per sample, as ROOT keeps it."""
-        collected: dict[str, list[float]] = {}
-        for module in self.modules:
-            found = getattr(module, "finalizeRun", None)
-            if found is None:
-                continue
-            for name, values in (found() or {}).items():
-                collected.setdefault(name, []).extend(values)
-        for name, values in collected.items():
-            # a sample whose fit failed has no row: what a module measured for it is
-            # dropped with it, and a short column is padded so every row keeps one
-            for row, value in zip(self.rows, values, strict=False):
-                row[name] = value
-            for row in self.rows[len(values):]:
-                row[name] = 0.0
+    def _one(self, sample: Any, number: int, keep: bool, fit: bool) -> None:
+        """One sample kept, if it is to be, and fitted, if it is to be."""
+        if keep:
+            self.samples.append(sample)
+        self.last_sample = sample
+        self._tell_modules("processBetweenGenAndFit", number)
+        if fit:
+            self._fit_sample(sample)
+        else:
+            self._tell_modules("processAfterFit", True)
 
-    def _sample(self, events: int) -> Any:
+    def _collect_modules(self) -> None:
+        """What the modules found, a column for each of their variables - if there is a value for
+        every row: ``RooDataSet::merge`` refuses what is of another length."""
+        for module in self.modules:
+            found = getattr(module, "finalizeRun", dict)() or {}
+            if any(len(values) != len(self.rows) for values in found.values()):
+                log(self, ERROR, "InputArguments", "RooDataSet::merge(fitParData_"
+                    f"{self.fit_model.GetName()}) ERROR: datasets have different "
+                    "size")  # fmt: skip
+                continue
+            self.module_columns.update(found)
+            known = {one.GetName(): one for one in getattr(module, "variables", list)()}
+            self.module_variables += [
+                known[name] if name in known else RooRealVar(name, name, 0) for name in found
+            ]
+
+    def _sample(self, events: int, number: int) -> Any:
         """One sample: the generator's parameters reset, the constrained ones drawn from the model's
-        constraints, a Poisson number of events if extended."""
+        constraints, the modules' changes to them, a Poisson number of events if extended."""
         for par, value in self.gen_init:
             par.setVal(value)
         drawn = self._draw_constraints()
@@ -151,6 +164,7 @@ class RooMCStudy:
             if par.GetName() in drawn:
                 par.setVal(drawn[par.GetName()])
         self.gen_values.append({**self.gen_initial, **drawn})
+        self._tell_modules("processBeforeGen", number)
         count = events
         if self.extended:
             expected = self.gen_model.expected(frozenset(o.GetName() for o in self.observables))
@@ -176,35 +190,68 @@ class RooMCStudy:
         for par, start in zip(self.fit_params, self.fit_init, strict=False):
             par.copy_value_from(start)
         self.last_sample = sample
-        if sample.sumEntries() <= 0:
+        result = self.refit(sample)
+        if result is None:
             self._tell_modules("processAfterFit", False)
             return
-        options = [
-            *self.fit_options,
-            RooCmdArg("Save", True),
-            RooCmdArg("PrintLevel", -1 if self.silence else 1),
-        ]
-        result = self.fit_model.fitTo(sample, *options)
         self.results.append(result)
         if result.status() == 0:
             row = {p.GetName(): p.getVal() for p in self.fit_params}
             row.update({f"{p.GetName()}err": p.getError() for p in self.fit_params})
-            row.update({"NLL": result.minNll(), "ngen": sample.sumEntries()})
+            self.nll = float(result.minNll())
+            row.update({"NLL": self.nll, "ngen": sample.sumEntries()})
             self.rows.append(row)
-            self._tell_modules("processAfterFit", result.status() == 0)
-        else:
-            self._tell_modules("processAfterFit", False)
+        self._tell_modules("processAfterFit", result.status() == 0)
+
+    def refit(self, sample: Any = None) -> Any:
+        """``refit``: the sample - the last, if none is given - fitted from the parameters as they
+        are, unless it has no events."""
+        sample = self.last_sample if sample is None else sample
+        if sample.sumEntries() <= 0:
+            return None
+        return self.fit_model.fitTo(
+            sample,
+            *self.fit_options,
+            RooCmdArg("Save", True),
+            RooCmdArg("PrintLevel", -1 if self.silence else 1),
+        )
 
     def _check_pulls(self) -> None:
-        """``calcPulls``' warning for each parameter without an error, which has no pull."""
-        for par in self.fit_params:
-            if not par.hasError(False):
+        """``calcPulls``: what each parameter's pulls are against, and a word where there is
+        nothing, or nothing of its name."""
+        self.truths = {}
+        for index, par in enumerate(self.fit_params):
+            if par.hasError(False):
+                self._find_truth(index, par)
+            else:
                 warn(
-                    self.fit_model,
+                    self,
                     f"Fit parameter '{par.GetName()}' does not have an error. A pull "
                     "distribution cannot be generated. This might be caused by the parameter being "
                     "constant or because the fits were not run.",
                 )
+
+    def _find_truth(self, index: int, par: Any) -> None:
+        """The value generated with that a fitted parameter is to be compared to: that of the
+        generator's parameter of its name, or else - with a warning - of its position."""
+        name = par.GetName()
+        if name in self.gen_initial:
+            self.truths[name] = name
+        elif index < len(self.gen_init):
+            other, value = self.gen_init[index]
+            self.truths[name] = other.GetName()
+            warn(
+                self,
+                f"The fit parameter '{name}' is not in the model that was used to generate toy "
+                f"data. The parameter '{other.GetName()}'={g(value)} was found at the same "
+                "position in the generator model. It will be used to compute pulls.\nIf this is "
+                "not desired, the parameters of the generator model need to be renamed or "
+                "reordered.",
+            )
+        else:
+            log(self, ERROR, "Generation", "Cannot generate pull distribution for the "
+                f"fit parameter '{name}'.\nNo similar parameter was found in the set of "
+                "parameters that were used to generate toy data.")  # fmt: skip
 
     # -- what was found -----------------------------------------------------------
 
@@ -230,6 +277,8 @@ class RooMCStudy:
     def fitParDataSet(self) -> Any:
         """``fitParDataSet``: every good fit's parameters, errors, pulls, minimum and event
         count."""
+        if self.truths is None:
+            self._check_pulls()
         if self._data is None:
             from .mcstudydata import parameter_data
 

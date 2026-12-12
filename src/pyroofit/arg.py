@@ -21,7 +21,7 @@ import functools
 import itertools
 import weakref
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -320,8 +320,8 @@ class RooAbsArg(RooPrintable, Written):
     def isDerived(self) -> bool:
         return True
 
-    def _walk(self) -> Iterator[RooAbsArg]:
-        """This node and every node under it, each once, depth first."""
+    def _walk(self, connected: bool = False) -> Iterator[RooAbsArg]:
+        """This node and every node under it - or only those ``connected`` - once, depth first."""
         seen: list[RooAbsArg] = []
         stack: list[RooAbsArg] = [self]
         while stack:
@@ -330,7 +330,7 @@ class RooAbsArg(RooPrintable, Written):
                 continue
             seen.append(node)
             yield node
-            stack[0:0] = node.servers()
+            stack[0:0] = node.connected_servers() if connected else node.servers()
 
     def _walked(self) -> list[RooAbsArg]:
         """:meth:`_walk`, remembered until the graph changes."""
@@ -340,17 +340,49 @@ class RooAbsArg(RooPrintable, Written):
             self.__dict__["_walk_cache"] = cached
         return cached[1]
 
+    def connected_servers(self) -> list[Any]:
+        """The inputs this node's value comes from now: all of them, unless it is a choice."""
+        return self.servers()
+
+    def _connected(self) -> list[RooAbsArg]:
+        """:meth:`_walked` without what a choice (``RooMultiPdf``) leaves out at the moment,
+        remembered until the graph or a choice changes."""
+        walked = self._walked()
+        choices = self._choices(walked)
+        if not choices:
+            return walked
+        chosen = (id(walked), *(id(one) for c in choices for one in c.connected_servers()))
+        cached = self.__dict__.get("_connected_cache")
+        if cached is None or cached[0] != chosen:
+            cached = (chosen, list(self._walk(connected=True)))
+            self.__dict__["_connected_cache"] = cached
+        return cached[1]
+
+    def _choices(self, walked: list[RooAbsArg]) -> list[RooAbsArg]:
+        """Those of the nodes ``walked`` that have inputs their value does not come from."""
+        cached = self.__dict__.get("_choices_cache")
+        if cached is None or cached[0] is not walked:
+            everything = RooAbsArg.connected_servers
+            cached = (walked, [c for c in walked if type(c).connected_servers is not everything])
+            self.__dict__["_choices_cache"] = cached
+        return cast("list[RooAbsArg]", cached[1])
+
     def leaves(self) -> list[Any]:
-        """The fundamental nodes under this one: its variables and constants."""
-        return [node for node in self._walked() if node.isFundamental()]
+        """The fundamental nodes under this one: its variables and constants - those its value
+        depends on as things are, if a node under it is a choice."""
+        return [node for node in self._connected() if node.isFundamental()]
 
     def getVariables(self, stripDisconnected: bool = True) -> RooArgSet:
         """The variables under this node, sorted by name, in a set RooFit calls "parameters" -
         the name that ``Print`` shows, as it does the "dependents" of :meth:`getObservables`
         and the "<name>_components" of :meth:`getComponents`."""
+        found = self.leaves() if stripDisconnected else self._all_leaves()
         return RooArgSet(
-            [one for one in self.leaves() if not one.InheritsFrom("RooConstVar")], "parameters"
+            [one for one in found if not one.InheritsFrom("RooConstVar")], "parameters"
         ).sorted_copy()
+
+    def _all_leaves(self) -> list[Any]:
+        return [node for node in self._walked() if node.isFundamental()]
 
     def getParameters(self, observables: Any = None, *rest: Any) -> Any:
         """The variables that are not ``observables`` - a set, or a dataset's columns.
@@ -359,20 +391,22 @@ class RooAbsArg(RooPrintable, Written):
         which adds the parameters to a set the caller holds - kept sorted by
         name, as ROOT sorts it - and returns ``false`` for no error. A macro
         that snapshots that set to restore its parameters between fits relies
-        on it being filled; the trailing ``stripDisconnected`` changes nothing.
+        on it being filled. A last argument ``false`` - ``stripDisconnected`` - asks for the
+        parameters of what is not chosen too.
         """
-        found = self._parameters(observables)
+        strip = not (rest and isinstance(rest[-1], (bool, int)) and not rest[-1])
+        found = self._parameters(observables, strip)
         if rest and isinstance(rest[0], RooArgSet):
             rest[0].add(found, True)
             rest[0].sort()
             return False
         return found
 
-    def _parameters(self, observables: Any) -> RooArgSet:
+    def _parameters(self, observables: Any, strip: bool = True) -> RooArgSet:
         """``getParameters``' set: what a node that is not a plain function overrides."""
         exclude = set(_observable_names(observables))
         return RooArgSet(
-            [one for one in self.getVariables() if one.GetName() not in exclude], "parameters"
+            [one for one in self.getVariables(strip) if one.GetName() not in exclude], "parameters"
         ).sorted_copy()
 
     def getObservables(self, observables: Any = None, valueOnly: bool = True) -> RooArgSet:
@@ -403,8 +437,9 @@ class RooAbsArg(RooPrintable, Written):
     def dependents(self) -> frozenset[str]:
         """The names of every variable this node depends on."""
         cached = self.__dict__.get("_dependents_cache")
-        if cached is None or cached[0] != _GRAPH[0]:
-            cached = (_GRAPH[0], frozenset(one.GetName() for one in self.leaves()))
+        walked = self._connected()
+        if cached is None or cached[0] is not walked:
+            cached = (walked, frozenset(one.GetName() for one in walked if one.isFundamental()))
             self.__dict__["_dependents_cache"] = cached
         return cached[1]
 

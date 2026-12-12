@@ -17,7 +17,7 @@ import numpy as np
 from ..cmdargs import RooCmdArg, commands
 from ..collections import as_list
 from ..rng import generator
-from .contexts import context_for
+from .contexts import Asked, context_for
 
 __all__ = ["generate", "generate_binned", "parse"]
 
@@ -67,11 +67,12 @@ class Generator:
         asked = {one.GetName() for one in variables}
         self.taken = _taken(proto, asked)
         self.variables = variables + self.taken
-        self.names = frozenset(asked) & pdf.dependents()
+        known = pdf.dependents()
+        self.names = Asked(one.GetName() for one in variables if one.GetName() in known)
         self.targets = _targets(pdf, {one.GetName() for one in self.taken})
         self.uniform = _uniformly_drawn(variables, self.names)
         factors = not getattr(pdf, "factors_announce_themselves", False)
-        for _ in range(0 if getattr(pdf, "generated_unnormalised", False) else 2):
+        for _ in range(0 if _unnormalised(pdf, self.names) else 2):
             # the generator's copy, and its context's - a product's factors each announcing
             # their own, so that copy says no word about them
             announce(pdf, self.names, normalising=True, inner=factors)
@@ -160,6 +161,15 @@ def _uniformly_drawn(variables: list[Any], names: frozenset[str]) -> list[Any]:
     by address: ROOT's own order then changes from one process to the next.
     """
     return [one for one in variables if one.GetName() not in names]
+
+
+def _unnormalised(pdf: Any, names: frozenset[str]) -> bool:
+    """Whether events are made without the density's normalised value being asked for: where it
+    says so, or draws every observable itself."""
+    if getattr(pdf, "generated_unnormalised", False):
+        return True
+    direct = not hasattr(pdf, "gen_context") and hasattr(pdf, "generator_code")
+    return bool(direct and pdf.generator_code(names))
 
 
 def _context(pdf: Any, names: frozenset[str], proto: frozenset[str]) -> Any:

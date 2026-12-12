@@ -34,6 +34,9 @@ class RooEllipse(GraphAccess, Graph):
     """``RooEllipse``: the ``k``-sigma contour of a ``(x1, x2)`` measurement, its errors and
     correlation - ``points`` points of it, closed into a curve."""
 
+    #: A frame's y axis makes room for the ellipse alone, and not for nought.
+    limits_are_its_own = True
+
     def __init__(
         self, name: str, x1: float, x2: float, s1: float, s2: float, rho: float,
         points: int = 100, k: float = 1.0,

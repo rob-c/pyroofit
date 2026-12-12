@@ -14,10 +14,12 @@ from typing import Any
 
 import numpy as np
 
+from .. import evalerrors
 from ..cmdargs import commands
 from ..collections import RooArgSet
 from ..messages import INFO, log
-from ..real import Context, RooAbsReal
+from ..printing import g
+from ..real import Context, RooAbsReal, value_of
 from .kahan import Kahan
 
 __all__ = ["RooChi2Var", "chi2_fit_to", "create_chi2"]
@@ -38,10 +40,10 @@ class RooChi2Var(RooAbsReal):
         self.etype = etype
         self.extended = extended
         self.nset = frozenset(one.GetName() for one in pdf.getObservables(data))
-        self.offset = False
+        self.offset = self.bin_offset = False
 
-    def _parameters(self, observables: Any) -> RooArgSet:
-        return RooArgSet(self.pdf.getParameters(self.data))
+    def _parameters(self, observables: Any, strip: bool = True) -> RooArgSet:
+        return RooArgSet(self.pdf.getParameters(self.data, strip))
 
     def defaultErrorLevel(self) -> float:
         return 1.0
@@ -62,8 +64,30 @@ class RooChi2Var(RooAbsReal):
             sigma2 = self._sigma2(i, n, mu)
             if sigma2 == 0.0 and n == 0.0 and mu == 0.0:
                 continue
+            if sigma2 <= 0.0:
+                self._report(i)
             total.add((mu - n) ** 2 / sigma2 if sigma2 > 0.0 else math.nan)
         return float(total.total)
+
+    def _report(self, index: int) -> None:
+        """RooFit's word for a bin without an error, from its ``RooNLLVarNew`` of the same name."""
+        label = self.pdf.normalized_label(self.nset) if self.pdf.divided_in_fit() else None
+        value = g(value_of(self.pdf.value({}, self.nset)))
+        events = f"{self.pdf.GetName()}_expectedEvents" if self.extended else None
+        made_of = [f"func={label or self.pdf.GetName()}", "weightVar=_weight",
+                   "_weight_sumW2=_weight_sumW2"]  # fmt: skip
+        now = [value if label else f"{value}/1", "1", "1"]
+        if events is not None:
+            made_of.append(f"expectedEvents={events}")
+            now.append(g(float(self.pdf.expected(self.nset))))
+        made_of.append("_bin_volume=_bin_volume")
+        now.append("1")
+        evalerrors.report(
+            self,
+            f"chi2 bin {index} has non-positive error; term replaced with NaN",
+            ", ".join(f"{one}={number}" for one, number in zip(made_of, now, strict=True)),
+            f"RooFit::Detail::RooNLLVarNew::{self.GetName()}[ {' '.join(made_of)} ]",
+        )
 
     def _sigma2(self, i: int, n: float, mu: float) -> float:
         """The bin's variance: the prediction, the data's sum of squares, or its Poisson side."""

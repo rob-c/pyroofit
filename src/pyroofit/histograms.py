@@ -23,6 +23,7 @@ from pyhist.hist import Histogram
 from . import copies
 from .cmdargs import RooCmdArg, commands
 from .collections import as_list
+from .messages import ERROR, log
 
 __all__ = ["data_histogram", "function_histogram", "set_wrapper"]
 
@@ -131,7 +132,7 @@ def _book(name: str, axes: list[tuple[Any, Any]]) -> Histogram:
     """``RooAbsRealLValue::createHistogram``'s histogram: ``h__x_y``, "Histogram of h__x_y"."""
     edges = [_binning(var, command) for var, command in axes]
     full = name + "_" + "".join("_" + var.GetName() for var, _ in axes)
-    made = Histogram.book(full, *[list(e) for e in edges], title=f"Histogram of {full}")
+    made = Histogram.book(full, *[list(e) for e in edges], title=f"Histogram of {full}", kind="F")
     titles = [_titled(var) for var, _ in axes]
     if len(axes) < 3:
         widths = " x ".join(_width(var, e) for (var, _), e in zip(axes, edges, strict=False))
@@ -179,8 +180,54 @@ def _named_first(first: Any, args: tuple[Any, ...]) -> tuple[Any, Any, tuple[Any
     return None, first, args
 
 
+#: How many planes :func:`_plane` has made, which their names count.
+PLANES = itertools.count()
+
+
+def _plane_words(rest: tuple[Any, ...], variables: tuple[Any, Any]) -> tuple[str, str, list[int]]:
+    """The cut, the name and the two numbers of bins, the variables' own unless given."""
+    words = [one for one in rest if isinstance(one, str)]
+    counts = [int(one) for one in rest if not isinstance(one, str)]
+    cut, name = (*words, *("", "hist")[len(words):])  # fmt: skip
+    return cut, name, counts or [var.getBins() for var in variables]
+
+
+def _plane(data: Any, variables: tuple[Any, Any], rest: tuple[Any, ...]) -> Any:
+    """``createHistogram(x, y, [nx, ny], [cuts, name])``: a ``TH2F`` called ``<data>_<name>_``
+    and a number, or ``None`` where the data say nothing of a variable."""
+    xs, ys = _column(data, variables[0]), _column(data, variables[1])
+    if xs is None or ys is None:
+        return None
+    cut, name, counts = _plane_words(rest, variables)
+    axes = [(n, v.getMin(), v.getMax()) for n, v in zip(counts, variables, strict=True)]
+    made = Histogram.book(f"{data.GetName()}_{name}_{next(PLANES):08x}", *axes,
+                          title="Events", kind="F")  # fmt: skip
+    keep = data.mask(cut)
+    made.fill(xs[keep], ys[keep], weight=data.weights()[keep])
+    return WRAP[0](made)
+
+
+def _column(data: Any, var: Any) -> Any:
+    """The variable's value for each event, worked out from the data's if it is not one of them."""
+    name = var.GetName()
+    if data.variable(name) is not None:
+        return data.column(name)
+    if var.dependents() & frozenset(one.GetName() for one in data.get()):
+        return np.broadcast_to(var.compute(data.columns()), (data.numEntries(),))
+    log(data, ERROR, "InputArguments", f"{data.GetName()}::createHistogram: Argument {name} is "
+        "not in dataset and is also not dependent on data set")  # fmt: skip
+    return None
+
+
 def data_histogram(data: Any, first: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
     """``RooAbsData::createHistogram``."""
+    if hasattr(first, "getMin") and hasattr(next(iter(args), None), "getMin"):
+        return _plane(data, (first, args[0]), args[1:])
+    return _histogrammed(data, first, args, kwargs)
+
+
+def _histogrammed(data: Any, first: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
+    """A histogram of the variables named or of one and its ``YVar`` and ``ZVar``."""
     name, first, args = _named_first(first, args)
     axes = _axes(first, tuple(a for a in args if not isinstance(a, str)), kwargs, data.variable)
     options = commands([a for a in args if isinstance(a, RooCmdArg)], kwargs)
@@ -253,7 +300,7 @@ def _values(func: Any, ctx: dict[str, Any], nset: frozenset[str], volumes: Any) 
     from .integration import announce
 
     for part, own in _normalised_parts(func, nset):  # the projection's normalisation
-        announce(part, own)
+        announce(part, own, normalising=True)
     with copies.within(copies.copies_of(func, "plot", nset)):
         values = np.asarray(func.value(ctx, nset), dtype=np.float64)
     return np.broadcast_to(values, (bins,)) * volumes

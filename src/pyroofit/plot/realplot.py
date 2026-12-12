@@ -14,6 +14,7 @@ from typing import Any
 
 from .. import copies
 from ..cmdargs import RooCmdArg
+from ..selection import selecting
 from .cmdlist import CmdList
 from .curves import _add_curve, _announce_plot, _range_fraction
 
@@ -37,7 +38,8 @@ def real_plot(
     if fit is not None and "P" not in str(options.get("DrawOption", 0, "L")):
         from .band import band
 
-        return band(func, frame, cmds, options)
+        with selecting(chosen):
+            return band(func, frame, cmds, options)
     return _draw(func, frame, options, chosen, nset)
 
 

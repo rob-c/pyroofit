@@ -56,7 +56,7 @@ class ConvolutionContext(Context):
 
 
 class SampledContext(Context):
-    """``RooGenContext`` with TFoam: the normalised convolution sampled over its observables."""
+    """``RooGenContext`` with TFoam: a cached density, normalised, sampled over its observables."""
 
     def __init__(self, pdf: Any, names: frozenset[str]) -> None:
         from ..generation.foam import FoamGenerator

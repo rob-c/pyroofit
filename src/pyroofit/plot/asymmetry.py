@@ -83,7 +83,6 @@ def plot_asymmetry(pdf: Any, frame: Any, options: Commands) -> Any:
         frame.GetXmax(),
         frame.GetNbinsX(),
         float(options.get("Precision", 0, 1e-3)),
-        True,
     )
     curve = RooCurve(
         f"{pdf.GetName()}_Asym[{name}]", f"{name} Asymmetry of {pdf.GetTitle()}", xs, ys

@@ -20,13 +20,42 @@ draws numbers too - before the first event is drawn, as in RooFit.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
 
 from ..rng import generator
 
-__all__ = ["Context", "DirectContext", "context_for"]
+__all__ = ["Asked", "Context", "DirectContext", "context_for", "sampled"]
+
+
+class Asked(frozenset[str]):
+    """The names of the observables to generate, and the order they were asked for in.
+
+    The order is whose random number is whose when they are sampled together. It is lost, as
+    it is in RooFit, once a product has shared the observables out among its factors.
+    """
+
+    order: tuple[str, ...]
+
+    def __new__(cls, names: Iterable[str]) -> Asked:
+        listed = tuple(names)
+        made = super().__new__(cls, listed)
+        made.order = listed
+        return made
+
+
+def sampled(pdf: Any, names: frozenset[str], direct: frozenset[str] = frozenset()) -> list[Any]:
+    """``RooGenContext``'s ``_otherVars``: the observables sampled, not drawn by the density.
+
+    Those it could not have drawn safely are first and those it might have but cannot are
+    after them, each lot in the order asked for - or the density's own, for want of one.
+    """
+    found = {one.GetName(): one for one in pdf.leaves() if one.GetName() in names}
+    order = [one for one in getattr(names, "order", ()) if one in found] or list(found)
+    safe = {one: _direct_safe(pdf, one) for one in order if one not in direct}
+    return [found[one] for one in sorted(safe, key=safe.__getitem__)]
 
 
 class Context:
@@ -58,7 +87,7 @@ class NumericContext(Context):
         from .samplerconfig import sampler
 
         super().__init__(pdf, names)
-        self.order = [one for one in pdf.leaves() if one.GetName() in names]
+        self.order = sampled(pdf, names)
         keys = [one.GetName() for one in self.order]
 
         norm = pdf.norm({}, names)  # constant while the parameters are: RooFit caches it too
@@ -132,7 +161,7 @@ class MixedContext(Context):
 
         super().__init__(pdf, names)
         self.code, self.direct = code, direct
-        self.order = [one for one in pdf.leaves() if one.GetName() in names - direct]
+        self.order = sampled(pdf, names, direct)
         keys = [one.GetName() for one in self.order]
         announce(pdf, names, normalising=True)  # the accept-reject function's own integral
 

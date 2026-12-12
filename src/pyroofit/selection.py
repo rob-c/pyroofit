@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-__all__ = ["active", "fractions_of", "reference", "selecting"]
+__all__ = ["active", "fractions_of", "held", "reference", "selecting"]
 
 _SELECTED: list[set[str] | None] = [None]
 #: The variables a sum's fractions are of, for a sum whose own are not fixed - or none.
@@ -27,6 +27,11 @@ def active(obj: Any) -> bool:
     """Whether ``obj`` contributes: everything does unless a selection leaves it out."""
     chosen = _SELECTED[0]
     return chosen is None or obj.GetName() in chosen
+
+
+def held() -> set[str] | None:
+    """The selection in force, for a curve drawn on the way to another: an error band's."""
+    return _SELECTED[0]
 
 
 @contextmanager

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .. import selection
 from ..cmdargs import Commands, RooCmdArg
 from ..messages import ERROR, INFO, log
 from ..printing import g
@@ -146,6 +147,7 @@ def pdf_plot(pdf: Any, frame: Any, cmds: CmdList) -> Any:
             return plot_asymmetry(pdf, frame, options)
         nset = _norm_vars(pdf, frame)
         chosen, suffix = _selected(pdf, _components(options))
+        chosen = selection.held() if chosen is None else chosen
         cmds.strip("SelectCompSet", "SelectCompSpec")
         scale = _scale(pdf, frame, options, nset)
         norm = RooCmdArg("Normalization", scale, RAW, 1)

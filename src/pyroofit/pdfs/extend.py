@@ -40,6 +40,10 @@ class RooExtendPdf(RooAbsPdf):
     def selfNormalized(self) -> bool:
         return True
 
+    def _announce_norm(self, names: frozenset[str]) -> None:
+        """The density extended makes the integral, not its extension."""
+        self.pdf._announce_norm(names)
+
     def fraction(
         self, names: frozenset[str], ctx: Context, nset: Any, rng: Any, norm_rng: Any = None
     ) -> Any:

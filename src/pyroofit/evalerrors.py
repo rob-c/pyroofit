@@ -138,7 +138,14 @@ def formatted(most: int) -> str:
     return f"{_COUNT[0]} errors counted\n" if _MODE[0] == 2 else text(most)
 
 
-def report(node: Any, message: str, server_values: str | None = None) -> None:
+def report(
+    node: Any, message: str, server_values: str | None = None, described: str | None = None
+) -> None:
+    """``logEvalError``: collected, counted, printed or passed over, as errors are to be.
+
+    What the node is made of is worked out from it, unless it is ``described``
+    - as what has another name and other servers in RooFit has to be.
+    """
     from .messages import ERROR, log
     from .pdf import _proxy_values
     from .printing import kArgs, kClassName, kInline, kName
@@ -147,6 +154,8 @@ def report(node: Any, message: str, server_values: str | None = None) -> None:
         return
 
     def origin() -> str:
+        if described is not None:
+            return described
         return str(node.printStream(kClassName | kName | kArgs, kInline))
 
     def servers() -> str:

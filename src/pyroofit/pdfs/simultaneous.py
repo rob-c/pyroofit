@@ -69,6 +69,18 @@ class RooSimultaneous(RooAbsPdf):
         self._proxy(str(label), pdf)
         return False
 
+    def wrapPdfsInBinSamplingPdfs(self, data: Any, precision: float) -> None:
+        """Average each channel's density over its bins of ``data`` from now on, where
+        :func:`~.binsampling.bin_sampled` would one fitted alone."""
+        from ..arg import graph_changed
+        from .binsampling import bin_sampled
+
+        for proxy in self._proxies:
+            if proxy.name in self.channels:
+                proxy.target = bin_sampled(proxy.target, data, float(precision))
+                self.channels[proxy.name] = proxy.target
+        graph_changed()
+
     def getPdf(self, label: Any) -> Any:
         return self.channels.get(str(label))
 
