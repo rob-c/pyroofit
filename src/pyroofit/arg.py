@@ -23,6 +23,8 @@ import weakref
 from collections.abc import Iterator
 from typing import Any
 
+import numpy as np
+
 from . import cout
 from .collections import RooArgList, RooArgSet, as_list
 from .persisting import Written
@@ -66,6 +68,34 @@ def configuration_key(node: RooAbsArg, names: frozenset[str], rng: Any) -> tuple
     live = {id(arg) for arg in _integral_inputs(node, names, rng, set())}
     return identities, tuple((id(arg), arg.__dict__["_configuration_version"])
                              for arg in configured if id(arg) in live)
+
+
+def integral_key(func: Any, names: frozenset[str], ctx: dict[str, Any], rng: Any) -> Any:
+    """What an integral of ``func`` over ``names`` depends on - the other variables' values and
+    the ranges - or ``None`` when one of them is a column, which is not worth remembering.
+
+    RooFit caches its integrals the same way, recomputing one only when a
+    parameter it depends on has changed.
+    """
+    values: list[tuple[Any, ...]] = []
+    for leaf in func.leaves():
+        found = _seen_by_integral(leaf, names, ctx, rng)
+        if any(np.ndim(value) for value in found):
+            return None
+        values.append((leaf.GetName(), *found))
+    return (names, rng, tuple(values), configuration_key(func, names, rng))
+
+
+def _seen_by_integral(leaf: Any, names: frozenset[str], ctx: dict[str, Any], rng: Any) -> Any:
+    """What an integral over ``names`` depends on of one variable: the ends of one it is over -
+    nothing of a category, whose states are all summed - and the value of any other."""
+    name = leaf.GetName()
+    if name in names:
+        return (leaf.getMin(rng), leaf.getMax(rng)) if hasattr(leaf, "getMin") else ()
+    value = ctx.get(name)
+    if value is None:
+        return (float(leaf.getVal()),)
+    return (value if np.ndim(value) else float(value),)
 
 
 def _integral_inputs(node: RooAbsArg, names: frozenset[str], rng: Any,

@@ -17,6 +17,7 @@ events integrates for every event at the same time.
 
 from __future__ import annotations
 
+import weakref
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -325,7 +326,7 @@ def numeric(
 
 def _adaptive_events(func: Any, rest: Any, inner: Any, ctx: Any, rng: Any) -> Any:
     """Each event needs its own error estimate and independent subdivision history."""
-    shape, events = _events({k: v for k, v in ctx.items() if k not in rest})
+    shape, events = _events(_outside(func, rest, ctx))
     found = np.empty(shape)
     for index, event in events:
         found[index] = _nested(func, rest, inner, event, rng)
@@ -431,28 +432,44 @@ def _cubature(
     ctx: dict[str, Any],
     bounds: list[tuple[float, float]],
 ) -> Any:
-    """``RooAdaptiveIntegratorND``, once for each event if the context has events."""
-    from .cubature import adaptive_integral
+    """``RooAdaptiveIntegratorND``, once for each event if the context has events: ROOT's numbers,
+    each integral's boxes measured where the last one's were (:mod:`.cubature_ahead`)."""
     from .integratorconfig import configuration
 
     config = configuration(func)
     dimension = len(rest)
     key = f"maxEval{dimension}D" if dimension < 4 else "maxEvalND"
     maximum = int(config.getConfigSection("RooAdaptiveIntegratorND").getRealValue(key))
-    shape, events = _events({k: v for k, v in ctx.items() if k not in rest})
-    lows, highs = [b[0] for b in bounds], [b[1] for b in bounds]
+    shape, events = _events(_outside(func, rest, ctx))
+    ahead = _ahead(func, tuple(rest), tuple((float(low), float(high)) for low, high in bounds))
     found = np.empty(shape)
     for index, c in events:
-        found[index] = adaptive_integral(
-            _integrand(inner, c, rest),
-            lows,
-            highs,
-            0.0,
-            config.epsRel(),
-            max_pts=maximum,
-            vectorized=True,
-        ).value
+        found[index] = ahead.integral(_integrand(inner, c, rest), config.epsRel(), maximum).value
     return found if shape else float(found)
+
+
+#: The cuts of each function's cubatures, while it lasts: not its state, which a copy takes.
+AHEAD: weakref.WeakKeyDictionary[Any, dict[Any, Any]] = weakref.WeakKeyDictionary()
+
+
+def _ahead(func: Any, rest: tuple[str, ...], ends: tuple[tuple[float, float], ...]) -> Any:
+    """The cuts the last integrals of ``func`` over these variables and limits made, kept with it
+    for the next: what a fit asks for a thousand times over."""
+    from .cubature_ahead import Ahead
+
+    kept = AHEAD.setdefault(func, {})
+    if (rest, ends) not in kept:
+        for old in [key for key in kept if key[0] == rest]:
+            del kept[old]  # a range that moves is not to keep the cuts of every one it was
+        kept[rest, ends] = Ahead([low for low, _ in ends], [high for _, high in ends])
+    return kept[rest, ends]
+
+
+def _outside(func: Any, rest: list[str], ctx: dict[str, Any]) -> dict[str, Any]:
+    """What an integral over ``rest`` depends on: the values of its other variables. One of a
+    function that does not see the events' observable is one number, not one for each event."""
+    seen = func.dependents() - set(rest)
+    return {name: value for name, value in ctx.items() if name in seen}
 
 
 def _events(ctx: dict[str, Any]) -> tuple[Any, list[tuple[Any, dict[str, Any]]]]:

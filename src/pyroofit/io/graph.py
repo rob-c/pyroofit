@@ -13,7 +13,8 @@ from ..formula import RooFormula
 from ..pdf import RooAbsPdf
 
 #: Allocation and graph-walk bookkeeping is rebuilt when ROOT reopens a model.
-ARG_TRANSIENT = frozenset({"_serial", "_configuration_version", "_walk_cache", "_dependents_cache"})
+ARG_TRANSIENT = frozenset({"_serial", "_configuration_version", "_walk_cache", "_dependents_cache",
+                           "_last_integral"})  # fmt: skip
 #: ROOT declares its normalisation context and private generator configuration transient.
 PDF_TRANSIENT = frozenset({"_last_norm", "_norm_cache", "_norms_made", "_num_gen_config"})
 #: A formula's translation and compiled closures are made from its expression when it is built,

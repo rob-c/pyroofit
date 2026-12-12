@@ -13,7 +13,8 @@ from typing import Any
 
 import numpy as np
 
-from .binning import RooRangeBinning
+from .arg import integral_key
+from .binning import RooRangeBinning, evaluating
 from .cmdargs import RooCmdArg, commands
 from .collections import as_list
 from .integration import closed_names, integral_name
@@ -128,9 +129,26 @@ class RooRealIntegral(RooAbsReal):
     def _compute_integral(self, ctx: Context) -> Any:
         if self.nset:
             return self.func.fraction(self.names, ctx, self.nset, self.rng)
-        found = self.func.integrate(self.names, ctx, self.rng)
+        found = self._integrated(ctx)
         for one in self._factorised():
             found = found * (one.getMax(self.rng) - one.getMin(self.rng))
+        return found
+
+    def _integrated(self, ctx: Context) -> Any:
+        """The function's integral; a numerical one the last found, if what it depends on is as it
+        was then - ``RooRealIntegral`` is evaluated when a server of it has changed, and a fit
+        asks for one of a parameter's at every step of every other."""
+        func, over = self.func, self.names & self.func.dependents()
+        if closed_names(func, over, self.rng) == over:
+            return func.integrate(self.names, ctx, self.rng)
+        with evaluating(ctx):
+            key = integral_key(func, over, ctx, self.rng)
+            kept = self.__dict__.get("_last_integral")
+            if key is not None and kept is not None and kept[0] == key:
+                return kept[1]
+            found = func.integrate(self.names, ctx, self.rng)
+        if key is not None:
+            self.__dict__["_last_integral"] = (key, found)
         return found
 
     def printMetaArgs(self) -> str:

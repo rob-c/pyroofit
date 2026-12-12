@@ -21,7 +21,7 @@ import numpy as np
 from pyrandom.contraction import fmuladd
 
 from . import evalerrors
-from .arg import configuration_key
+from .arg import integral_key
 from .binning import evaluating
 from .collections import as_list
 from .messages import WARNING, log
@@ -158,7 +158,7 @@ class RooAbsPdf(RooAbsReal):
             return 1.0
         rng = rng or self._norm_range
         with evaluating(ctx):  # a range with a column for an end is one per event
-            key = self._norm_key(names, ctx, rng)
+            key = integral_key(self, names, ctx, rng)
             cached = self.__dict__.get("_norm_cache")
             if key is not None and cached is not None and cached[0] == key:
                 return cached[1]
@@ -166,33 +166,6 @@ class RooAbsPdf(RooAbsReal):
         if key is not None:
             self.__dict__["_norm_cache"] = (key, found)
         return found
-
-    def _norm_key(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
-        """What the normalisation depends on - the other variables' values and the ranges -
-        or ``None`` when one of them is a column, which is not worth remembering.
-
-        RooFit caches its normalisation integrals the same way, recomputing one
-        only when a parameter it depends on has changed.
-        """
-        values: list[tuple[Any, ...]] = []
-        for leaf in self.leaves():
-            name = leaf.GetName()
-            if name in names and not hasattr(
-                leaf, "getMin"
-            ):  # a category: all its states, or rng's
-                values.append((name,))
-                continue
-            if name in names:
-                ends = (leaf.getMin(rng), leaf.getMax(rng))
-                if np.ndim(ends[0]) or np.ndim(ends[1]):
-                    return None
-                values.append((name, *ends))
-                continue
-            value = ctx.get(name, None)
-            if value is not None and np.ndim(value):
-                return None
-            values.append((name, float(leaf.getVal() if value is None else value)))
-        return (names, rng, tuple(values), configuration_key(self, names, rng))
 
     def getVal(self, nset: Any = None) -> float:
         names = names_in(nset)
