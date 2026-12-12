@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from ..hooks import numbers
 from .intervals import Named
 
 __all__ = ["SamplingDistribution"]
@@ -68,11 +69,11 @@ class SamplingDistribution(Named):
     def GetSize(self) -> int:
         return len(self._values)
 
-    def GetSamplingDistribution(self) -> list[float]:
-        return list(self._values)
+    def GetSamplingDistribution(self) -> Any:
+        return numbers(self._values)
 
-    def GetSampleWeights(self) -> list[float]:
-        return list(self._weights)
+    def GetSampleWeights(self) -> Any:
+        return numbers(self._weights)
 
     def Add(self, other: Any) -> None:
         """The other's values and weights after these."""

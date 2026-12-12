@@ -16,6 +16,7 @@ __all__ = [
     "info_entry",
     "load_module",
     "lookup",
+    "numbers",
     "object_payload",
     "require",
     "stdio_active",
@@ -24,6 +25,7 @@ __all__ = [
     "update_file",
     "use_graph_cls",
     "use_module_loader",
+    "use_numbers",
     "use_plugin_hooks",
     "use_stdio",
     "use_writer_hooks",
@@ -34,6 +36,7 @@ _REQUIRE: Any = None
 _STDIO: Any = None
 _GRAPH_CLS: Any = None
 _MODULE_LOADER: Any = None
+_NUMBERS: Any = list
 _WRITER_HOOKS: dict[str, Any] = {}
 
 _LOCAL_PROVIDERS: dict[str, Any] = {}
@@ -137,6 +140,18 @@ def load_module(name: str, *args: Any, **kwargs: Any) -> Any:
     if name == "pd":
         name = "pandas"
     return importlib.import_module(name)
+
+
+def use_numbers(made: Any) -> None:
+    """Register what a C++ ``std::vector<double>`` handed back is here: called with the values."""
+    global _NUMBERS
+    _NUMBERS = made
+
+
+def numbers(values: Any) -> Any:
+    """``values`` as a ``std::vector<double>`` by value: a list of their own, unless the host
+    has that class, whose ``size()`` and ``&v[0]`` a macro asks for."""
+    return _NUMBERS(values)
 
 
 def use_writer_hooks(
