@@ -29,7 +29,7 @@ class RooGenericPdf(RooAbsPdf):
         self.actual = self._list_proxy("actualVars", self.formula.actual())
 
     def compute(self, ctx: Context) -> Any:
-        return self.formula.evaluate(ctx)
+        return self.formula.evaluate(ctx, self.actual)
 
     def printMetaArgs(self) -> str:
         expression = re.sub(r"_rf(\d+)_", r"x[\1]", self.formula.text)

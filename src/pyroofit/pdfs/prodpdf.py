@@ -13,6 +13,8 @@ factor, the factors a conditional one depends on first
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from ..cmdargs import RooCmdArg
@@ -51,6 +53,21 @@ def _ordered(args: tuple[Any, ...]) -> dict[str, tuple[str, ...]]:
     conditional = [a for a in args if isinstance(a, RooCmdArg) and a.name == "Conditional"]
     return {p.GetName(): tuple(one.GetName() for one in as_list(a.value(1)))
             for a in conditional for p in as_list(a.value(0))}  # fmt: skip
+
+
+#: Whether evaluating a product marks its factors: not while a file is being written, whose
+#: values ROOT takes as they are and these are worked out for.
+MARKING = [True]
+
+
+@contextmanager
+def unmarked() -> Iterator[None]:
+    """Evaluate products without marking their factors as terms."""
+    before, MARKING[0] = MARKING[0], False
+    try:
+        yield
+    finally:
+        MARKING[0] = before
 
 
 class RooProdPdf(RooAbsPdf):
@@ -104,8 +121,16 @@ class RooProdPdf(RooAbsPdf):
     def compute(self, ctx: Context) -> Any:
         found: Any = 1.0
         for pdf in self.pdfs:
-            found = found * pdf.compute(ctx)
+            found = found * self._single(pdf).compute(ctx)
         return found
+
+    @staticmethod
+    def _single(pdf: Any) -> Any:
+        """``processProductTerm``'s case IVb, a density that is a term by itself and is not
+        integrated: marked as one, which a workspace written afterwards carries."""
+        if MARKING[0]:
+            pdf._strings["PROD_TERM_TYPE"] = "IVb"
+        return pdf
 
     def _boxes(self, nset: frozenset[str], rng: Any) -> bool:
         """Whether ``rng`` is several ranges over more than one factor's observables.
@@ -128,7 +153,7 @@ class RooProdPdf(RooAbsPdf):
         for pdf in self.pdfs:
             mine = self.factor_nset(pdf, nset)
             if mine:  # a factor of none of the observables - a constraint - is left out
-                found = found * pdf.value(ctx, mine, rng)
+                found = found * self._single(pdf).value(ctx, mine, rng)
         return found
 
     def constraint_terms(

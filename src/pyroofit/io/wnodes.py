@@ -8,6 +8,7 @@ cache invalidation after a file is reopened or a workspace is cloned.
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from pyroofit import errors as _errors
@@ -28,6 +29,8 @@ class Nodes:
         self.process_id = process_id
         self.shared: dict[int, Streamed] = {}
         self.property_maps: dict[int, tuple[Any, SharedBinnings]] = {}
+        #: Each dataset a node holds, and its record: a workspace lists the same one.
+        self.held: dict[int, tuple[Any, Streamed]] = {}
 
     def node(self, obj: Any) -> Streamed:
         found = self.nodes.get(id(obj))
@@ -75,7 +78,11 @@ class Nodes:
             "RooPolyFunc": self.poly_func,
             "RooRecursiveFraction": self.recursive_fraction,
         }
+        from .wmodels import WRITERS
+
         method = methods.get(obj.ClassName())
+        if method is None and obj.ClassName() in WRITERS:
+            method = partial(WRITERS[obj.ClassName()], self)
         if method is None:
             raise _errors.unsupported_error(
                 f"Writing the workspace class {obj.ClassName()} is not implemented. "
@@ -83,13 +90,21 @@ class Nodes:
             )
         return method
 
+    def embedded(self, data: Any, write: Callable[[Nodes, Any], Streamed]) -> Streamed:
+        """The one record of a dataset however many hold it."""
+        if id(data) not in self.held:
+            self.held[id(data)] = (data, write(self, data))
+        return self.held[id(data)][1]
+
     def proxy(self, owner: Streamed, classname: str, name: str, target: Any,
               many: bool = False, value_server: bool = True) -> Streamed:
         made = record(classname)
         uid = SESSION.uid(self.owners[id(owner)], classname, name)
         identity = {"fUniqueID": uid, "fBits": 16, "pid": self.process_id}
         if many:
-            put(made, "_list", [self.node(one) for one in target])
+            held = [self.node(one) for one in target]
+            put(made, "_list", held)
+            put(made, "_allRRV", all(one.cls == "RooRealVar" for one in held))
             put(made, "_name", name)
             put(made, "TObject", identity)
             put(made, "_defValueServer", value_server)
@@ -149,7 +164,7 @@ class Nodes:
         classname = type(obj).__name__
         made = record(classname)
         named(made, obj.GetName(), "")
-        low, high = max(obj.lowBound(), -1e30), min(obj.highBound(), 1e30)
+        low, high = obj.lowBound(), obj.highBound()
         if classname == "RooRangeBinning":
             made.m["_range"] = [low, high]
         elif obj.isUniform():

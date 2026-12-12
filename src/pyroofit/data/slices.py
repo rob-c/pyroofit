@@ -65,6 +65,7 @@ def import_slices(data: Any, options: Any) -> None:
         for name, column in _slice_columns(data, index, label, source).items():
             columns[name].append(column)
         weights.append(source.weights())
+        data._titled_after(source)
     _assemble(data, columns, weights)
 
 

@@ -7,8 +7,27 @@ from typing import Any
 
 from pyroofit.hooks import WBuffer
 
-from .layouts import LAYOUTS
-from .stream import BASIC, NAMED, Streamed, _clean, _template
+from .layouts import LAYOUTS, descriptions
+from .stream import BASIC, MEMBER_WISE, NAMED, Streamed, _clean, _template
+
+
+def checksum(classname: str) -> int:
+    """The checksum ROOT gives a class, from its description: the number after its name."""
+    version = LAYOUTS[classname][0]
+    raw = descriptions()[(classname, version)]
+    at = raw.index(classname.encode()) + len(classname) + 1  # past the name and an empty title
+    return int.from_bytes(raw[at:at + 4], "big")
+
+
+class Foreign(Streamed):
+    """An object of a class the host writes: its bytes, and the classes they describe."""
+
+    __slots__ = ("data", "described")
+
+    def __init__(self, cls: str, data: bytes, described: tuple[str, ...]) -> None:
+        super().__init__(cls)
+        self.data = data
+        self.described = described
 
 
 class Writer:
@@ -18,6 +37,10 @@ class Writer:
         self.buf = WBuffer()
         self.keylen = keylen
         self.objects: dict[int, int] = {}
+        #: The classes written, which the file is to describe.
+        self.used: set[str] = set()
+        #: Those the host's writer wrote, and describes.
+        self.described: dict[str, None] = {}
 
     def number(self, letter: str, value: Any) -> None:
         self.buf.raw(struct.pack(">" + letter, value))
@@ -49,10 +72,15 @@ class Writer:
             self.buf.end(at)
 
     def object(self, value: Streamed, classname: str) -> None:
-        from .wcustom import CUSTOM, linked
+        from .wcustom import CUSTOM, WHOLE
 
-        if classname == "RooLinkedList":
-            linked(self, value)
+        if isinstance(value, Foreign):
+            self.buf.raw(value.data)
+            self.described.update(dict.fromkeys(value.described))
+            return
+        self.used.add(classname)
+        if classname in WHOLE:
+            WHOLE[classname](self, value)
             return
         at = self.buf.start(LAYOUTS[classname][0])
         custom = CUSTOM.get(classname)
@@ -75,6 +103,9 @@ class Writer:
         elif kind - 20 in BASIC:
             for number in value:
                 self.number(BASIC[kind - 20], number)
+        elif kind - 40 in BASIC:  # an array its counter sizes: a marker, then any there are
+            self.buf.u8(1 if len(value) else 0)
+            self.buf.raw(struct.pack(f">{len(value)}{BASIC[kind - 40]}", *value))
         else:
             self._held_member(kind, typename, value)
 
@@ -90,13 +121,18 @@ class Writer:
 
     def container(self, typename: str, value: Any) -> None:
         text = _clean(typename)
-        at = self.buf.start(10)
+        head, args = _template(text)
+        pairs = head == "vector" and args[0].startswith("pair<")
+        at = self.buf.start(10 | (MEMBER_WISE if pairs else 0))
         if text in ("string", "TString"):
             self.buf.string(value)
+        elif pairs:
+            self.fieldwise(args[0], value)
         else:
-            head, args = _template(text)
             self.buf.u32(len(value))
-            if head in ("map", "unordered_map", "multimap"):
+            if args[0] in NAMED and len(args) == 1:
+                self.buf.raw(struct.pack(f">{len(value)}{NAMED[args[0]]}", *value))
+            elif head in ("map", "unordered_map", "multimap"):
                 for key, item in value.items():
                     self.one(args[0], key)
                     self.one(args[1], item)
@@ -104,6 +140,21 @@ class Writer:
                 for item in value:
                     self.one(args[0], item)
         self.buf.end(at)
+
+    def fieldwise(self, pair: str, value: Any) -> None:
+        """A vector of pairs: every first and then every second, as ROOT writes one.
+
+        A pair has no version of its own, so its checksum stands where that would be; the
+        strings of a block are in a record of their own.
+        """
+        self.used.add(pair)
+        self.buf.raw(struct.pack(">hII", 0, checksum(pair), len(value)))
+        for typename, block in zip(_template(pair)[1], zip(*value, strict=True), strict=False):
+            at = self.buf.start(10) if typename in ("string", "TString") else None
+            for item in block:
+                self.one(typename, item)
+            if at is not None:
+                self.buf.end(at)
 
     def one(self, typename: str, value: Any) -> None:
         if typename in NAMED:

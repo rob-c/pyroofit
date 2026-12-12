@@ -11,7 +11,7 @@ import copy
 from typing import Any
 
 from .categories import RooCategory
-from .collections import RooArgSet
+from .collections import RooArgSet, as_list
 from .messages import ERROR, log
 from .numintdefaults import PLUGINS
 from .printing import RooPrintable, g, kName, kStandard, kValue, kVerbose
@@ -196,3 +196,25 @@ class RooNumIntConfig(RooPrintable):
         if dependency:
             text += f"{indent}(Depends on '{dependency}')\n"
         return text + "\n"
+
+
+def by_bins(func: Any, *dimensions: int) -> Any:
+    """``func`` set to be integrated numerically bin by bin, over so many observables."""
+    config = func.specialIntegratorConfig(True)
+    methods = (config.method1D(), config.method2D(), config.methodND())
+    for dimension in dimensions:
+        methods[dimension - 1].setLabel("RooBinIntegrator")
+    return config
+
+
+def bin_integrated(func: Any, variables: Any) -> bool:
+    """``setBinIntegrator``: ``func`` integrated over its one observable by that one's bins."""
+    chosen = as_list(variables)
+    if len(chosen) != 1:
+        from . import cout
+
+        cout.write("Currently BinIntegrator only knows how to deal with 1-d \n")
+        return False
+    section = by_bins(func, 1).getConfigSection("RooBinIntegrator")
+    section.setRealValue("numBins", chosen[0].numBins())
+    return True

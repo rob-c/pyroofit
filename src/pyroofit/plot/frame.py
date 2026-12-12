@@ -22,6 +22,7 @@ from pyroofit import errors as _errors
 
 from ..cmdargs import commands
 from ..messages import ERROR, INFO, log
+from ..persisting import Written
 from ..printing import RooPrintable, address, g
 
 __all__ = ["AXIS", "Axis", "RooPlot", "make_frame", "set_axis", "set_drawer"]
@@ -86,7 +87,7 @@ def _finite_limits(var: Any) -> None:
     raise _errors.cpp_runtime_error(said)
 
 
-class RooPlot(RooPrintable):
+class RooPlot(RooPrintable, Written):
     """A frame: its axes' histogram, and what was plotted on it.
 
     ROOT's five constructor shapes are here: ``RooPlot()`` empty,
@@ -157,6 +158,8 @@ class RooPlot(RooPrintable):
         self.norm_obj: Any = None
         self.norm_vars: list[Any] | None = None
         self.pad_factor = 0.05
+        #: Where ``SetMinimum()`` and ``SetMaximum()`` put the y axis back to.
+        self.default_limits = (1e-5, 1.0)
         self._name = self.hist.name
 
     # -- TObject and TH1 ----------------------------------------------------------
@@ -228,17 +231,6 @@ class RooPlot(RooPrintable):
     def getPlotVar(self) -> Any:
         return self.var
 
-    def Write(self, name: str = "", option: int = 0, bufsize: int = 0) -> int:
-        """``Write``: into whatever directory is current, as a workspace is.
-
-        A plot is written by the ROOT layer, which owns the directories; this asks it for
-        the current one rather than importing the layer above.
-        """
-        from pyroofit import hooks as plugins
-
-        current = plugins.lookup("roofit.current_directory")
-        write = getattr(current(), "WriteTObject", None) if current is not None else None
-        return int(write(self, name or self.GetName())) if write is not None else 0
 
     def getFitRangeNEvt(self, low: Any = None, high: Any = None) -> Any:
         if low is None or self.norm_obj is None:
@@ -270,9 +262,12 @@ class RooPlot(RooPrintable):
             ymin -= pad
         if self.GetMaximum() < ymax:
             self.SetMaximum(ymax)
+            self.default_limits = (self.default_limits[0], ymax)
             self.hist.members["TArrayD"][1] = ymax  # RooFit's SetBinContent(1, ymax), for unzooming
+            self.hist.members["TH1"]["fEntries"] += 1.0  # which counts as an entry
         if self.GetMinimum() > ymin:
             self.SetMinimum(ymin)
+            self.default_limits = (ymin, self.default_limits[1])
         if not self.axis("y")["TNamed"]["fTitle"]:
             self.axis("y")["TNamed"]["fTitle"] = label
 

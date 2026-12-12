@@ -39,6 +39,12 @@ class RooWrapperPdf(RooAbsPdf):
         """``evaluate()``: the wrapped function's value, which the density then normalises."""
         return self.func.compute(ctx)
 
+    def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
+        """A function that normalises itself is told what over, as RooFit's proxies pass it on."""
+        if self._self_normalized:
+            return self.func.value_over(ctx, nset, rng)
+        return super().value(ctx, nset, rng)
+
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         """Whatever the wrapped function integrates in closed form: wrapping changes no variable."""
         return frozenset(self.func.analytic_names(names, rng))

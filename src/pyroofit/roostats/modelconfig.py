@@ -163,7 +163,7 @@ class ModelConfig:
         name = obj if isinstance(obj, str) else obj.GetName()
         if not isinstance(obj, str) and getattr(ws, kind)(name) is None:
             with quieted():
-                ws.Import(obj)
+                ws.Import(obj, RecycleConflictNodes=True)
         if getattr(ws, kind)(name) is None:
             text = f"{'pdf' if kind == 'pdf' else 'dataset'} {name} does not exist in workspace"
             log(self, ERROR, "ObjectHandling", text)

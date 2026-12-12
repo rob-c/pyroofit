@@ -13,6 +13,7 @@ from typing import Any
 from pyroofit import errors as _errors
 
 from .factory import split
+from .factorytools import edit, msimclone, simclone
 
 __all__ = ["OPERATORS"]
 
@@ -140,13 +141,14 @@ OPERATORS: dict[str, Callable[[Any, str, list[str]], Any]] = {
     "prod": _values("prod"),
     "SIMUL": _simul,
     "PROJ": _proj,
+    "SIMCLONE": simclone,
+    "MSIMCLONE": msimclone,
+    "EDIT": edit,
     **{
         kind: _refused(kind)
         for kind in (
             "FCONV",
             "NCONV",
-            "SIMCLONE",
-            "EDIT",
             "CEXPR",
             "cexpr",
             "taylorexpand",

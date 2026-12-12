@@ -16,16 +16,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import cout
 from .cmdargs import commands
 from .collections import RooArgSet, as_list
 from .messages import ERROR, INFO, log
+from .persisting import Written
 from .printing import RooPrintable
+from .workspaceprint import is_function, print_workspace
 
 __all__ = ["RooWorkspace"]
 
 
-class RooWorkspace(RooPrintable):
+class RooWorkspace(RooPrintable, Written):
     """A workspace: nodes by name, datasets, named sets, snapshots."""
 
     def __init__(self, name: Any = "", title: Any = "", *args: Any) -> None:
@@ -72,31 +73,6 @@ class RooWorkspace(RooPrintable):
             return False
         return True
 
-    def _write_into(self, directory: Any, name: str) -> int:
-        """The actual file key supplies both ROOT's return count and visible metadata."""
-        from .io.wworkspace import write_workspace, written_key
-
-        writer = directory._writable()
-        identity = write_workspace(writer, name, self)
-        key = directory._note_key(name, self.GetTitle(), self.ClassName())
-        key._key = written_key(writer, name, self.ClassName())
-        if identity is not None:
-            process = directory.GetFile()._note_key(*identity, "TProcessID")
-            process._key = written_key(writer._file, identity[0], "TProcessID")
-        return int(key.GetNbytes())
-
-    def Write(self, name: str = "", option: int = 0, bufsize: int = 0) -> int:
-        """``Write``: into whatever directory is current, through the provider that names it.
-
-        A workspace is written by the ROOT layer, which owns the directories; this asks it for
-        the current one rather than importing the layer above.
-        """
-        from pyroofit import hooks as plugins
-
-        current = plugins.lookup("roofit.current_directory")
-        write = getattr(current(), "WriteTObject", None) if current is not None else None
-        return int(write(self, name or self.GetName())) if write is not None else 0
-
     # -- importing ----------------------------------------------------------------
 
     def Import(self, obj: Any, *args: Any, **kwargs: Any) -> bool:
@@ -105,7 +81,7 @@ class RooWorkspace(RooPrintable):
         if hasattr(obj, "numEntries"):
             return self._import_data(obj, options)
         if isinstance(obj, (list, tuple, set)) or hasattr(obj, "_list"):
-            return all([self.Import(one, *args, **kwargs) for one in as_list(obj)])  # noqa: C419
+            return any([self.Import(one, *args, **kwargs) for one in as_list(obj)])  # noqa: C419
         if not hasattr(obj, "servers"):
             return self._import_generic(obj)
         return self._import_node(obj, options)
@@ -117,55 +93,131 @@ class RooWorkspace(RooPrintable):
         return False
 
     def _import_node(self, top: Any, options: Any) -> bool:
-        from .editing import rename_all
-
-        suffix = options.get("RenameAllNodes")
         silent = bool(options.get("Silence", 0, False))
-        recycling = bool(options.get("RecycleConflictNodes", 0, False)) and not suffix
-        order = _popped(top) if recycling else []
-        if not silent:
-            self._say_recycled(top, order)
-        top = self._cloned(top, renaming=bool(suffix))
+        suffix = options.get("RenameAllNodes")
+        order: list[str] = []
         if suffix:
-            rename_all(top, str(suffix), self._nodes)
-        made = {node.GetName(): node for node in reversed(list(top._walk()))}
-        for node in [made[name] for name in order if name in made] if recycling else top._walk():
-            self._take_in(node, silent)
+            top = self._renamed_clone(top, str(suffix), None)
+        elif options.get("RecycleConflictNodes", 0, False):
+            order = self._recycling(top, silent)
+            top = self._cloned(top)
+        else:
+            beside = options.get("RenameConflictNodes")
+            conflicts = self._conflicts(top)
+            if conflicts and not beside:
+                return self._refuse_import(top, conflicts, silent)
+            top = self._resolved(top, conflicts, options) if conflicts else self._cloned(top)
+        self._take_in(top, silent, order)
         return False
 
-    def _take_in(self, node: Any, silent: bool) -> None:
-        """One node of an imported model, kept by name - unless its name is already here."""
-        if node.GetName() in self._nodes:
-            return
+    def _conflicts(self, top: Any) -> list[str]:
+        """The nodes under ``top`` - it, if it is a variable, and else those made of others -
+        whose names the workspace has given to nodes that are not these."""
+        mine = [top] if top.isFundamental() else [one for one in top._walk() if one.isDerived()]
+        return [
+            one.GetName()
+            for one in mine
+            if self._nodes.get(one.GetName(), one) is not one
+            or (one is top and one.GetName() in self._nodes)
+        ]
+
+    def _refuse_import(self, top: Any, conflicts: list[str], silent: bool) -> bool:
+        """ROOT's reason why ``top`` cannot come in beside what is here already."""
+        found = self._nodes.get(top.GetName())
+        where = f"RooWorkSpace::import({self._name})"
+        unsettled = "already in the workspace and no conflict resolution protocol specified"
+        if found is top:
+            if not silent:
+                log(self, INFO, "ObjectHandling",
+                    f"{where} Object {top.GetName()} is already in workspace!")  # fmt: skip
+        elif found is not None:
+            log(self, ERROR, "ObjectHandling", f"{where} ERROR importing object named "
+                f"{top.GetName()}: another instance with same name {unsettled}")  # fmt: skip
+        else:
+            log(self, ERROR, "ObjectHandling", f"{where} ERROR object named {top.GetName()}: "
+                f"component(s) ({','.join(conflicts)}) {unsettled}")  # fmt: skip
+        return True
+
+    def _resolved(self, top: Any, conflicts: list[str], options: Any) -> Any:
+        """``RenameConflictNodes(suffix[, true])``: ``top`` copied, with its clashing nodes given
+        the suffix - or those in the workspace given it, and ``top`` as it is."""
+        suffix = str(options.get("RenameConflictNodes"))
+        if not options.get("RenameConflictNodes", 1, False):
+            return self._renamed_clone(top, suffix, conflicts)
+        self.step_aside(conflicts, suffix)
+        return self._cloned(top)
+
+    def _renamed_clone(self, top: Any, suffix: str, only: list[str] | None) -> Any:
+        from .editing import rename_all
+
+        top = self._cloned(top, only)
+        rename_all(top, suffix, self._nodes, only, self._name)
+        return top
+
+    def _take_in(self, top: Any, silent: bool, order: list[str]) -> None:
+        """The nodes under ``top`` the workspace has none of by name, made its own: in the order
+        of the names given, or as a walk meets them."""
+        walked = list(top._walk())
+        made = {node.GetName(): node for node in reversed(walked)}
+        for node in [made[name] for name in order if name in made] if order else walked:
+            if node.GetName() not in self._nodes:
+                self._keep(node, silent)
+
+    def _keep(self, node: Any, silent: bool) -> None:
+        """One node of an imported model, the workspace's from now on."""
         node.setAttribute("SnapShot_ExtRefClone")
         self._nodes[node.GetName()] = node
+        if hasattr(node, "formula"):
+            _named_originals(node.actual)
         held = getattr(node, "dataHist", None)
         if callable(held) and held() is not None:  # a RooHistFunc's data: embedded here
             self._embedded.setdefault(held().GetName(), held())
         if not silent:
             self._say_import(f"importing {_class_and_name(node)}")
 
-    def _say_recycled(self, top: Any, order: list[str]) -> None:
-        """Each node the workspace has already, named as the copy of it that is used instead."""
+    def _recycling(self, top: Any, silent: bool) -> list[str]:
+        """The nodes of an import that uses the workspace's own where it has them, in ROOT's
+        order, and each of those named as the copy of it that is used instead."""
+        order = _popped(top)
         for name in order:
-            if name in self._nodes:
+            if name in self._nodes and not silent:
                 self._say_import(f"using existing copy of {_class_and_name(self._nodes[name])} "
                                  f"for import of {_class_and_name(top)}")  # fmt: skip
+        return order
 
     def _say_import(self, text: str) -> None:
         log(self, INFO, "ObjectHandling", f"RooWorkspace::import({self._name}) {text}")
 
-    def _cloned(self, top: Any, renaming: bool) -> Any:
+    def _cloned(self, top: Any, fresh: Any = ()) -> Any:
         """``top`` and what it is made of, copied - but for the nodes the workspace has by name
-        already (only the variables, when the rest is being renamed), which the copy uses."""
+        already, which the copy uses. Those about to be renamed are copied even so: the ones
+        named in ``fresh``, or for ``None`` all but the variables."""
         import copy
 
         kept = {
             id(node): self._nodes[node.GetName()]
             for node in top._walk()
-            if node.GetName() in self._nodes and (node.isFundamental() or not renaming)
+            if node.GetName() in self._nodes
+            and (node.isFundamental() or (fresh is not None and node.GetName() not in fresh))
         }
         return copy.deepcopy(top, kept)
+
+    def step_aside(self, names: list[str], suffix: str) -> None:
+        """``RenameConflictNodes(suffix, true)``: the workspace's own nodes of these names renamed
+        ``<name>_<suffix>`` - and numbered, if that is taken too - so others can have the names."""
+        for name in names:
+            if name not in self._nodes:
+                continue
+            taken, number = f"{name}_{suffix}", 0
+            while taken in self._nodes:
+                number += 1
+                taken = f"{name}_{suffix}_{number}"
+            node = self._nodes[name]
+            node.SetTitle(f"{node.GetTitle()} ({suffix}{f' {number}' if number else ''})")
+            if not node.getStringAttribute("origName"):
+                node.setStringAttribute("origName", name)
+            node.SetName(taken)
+            self._nodes = {one.GetName(): one for one in self._nodes.values()}
 
     def _import_data(self, data: Any, options: Any) -> bool:
         """A copy of ``data``, kept by its name or the one given it, and the variables it has
@@ -188,7 +240,7 @@ class RooWorkspace(RooPrintable):
         data = _copied_data(data)
         self._data[data.GetName()] = data
         for var in data.get():
-            self._take_in(var.clone(var.GetName()), False)
+            self._take_in(var.clone(var.GetName()), False, [])
         return False
 
     # -- the factory --------------------------------------------------------------
@@ -203,7 +255,25 @@ class RooWorkspace(RooPrintable):
     def arg(self, name: str) -> Any:
         return self._nodes.get(str(name))
 
-    var = function = pdf = cat = catfunc = arg
+    def _of_class(self, name: str, kind: str) -> Any:
+        """``dynamic_cast``: the node called ``name`` if it is of ``kind``, and else nothing."""
+        found = self.arg(name)
+        return found if found is not None and found.InheritsFrom(kind) else None
+
+    def var(self, name: str) -> Any:
+        return self._of_class(name, "RooRealVar")
+
+    def function(self, name: str) -> Any:
+        return self._of_class(name, "RooAbsReal")
+
+    def pdf(self, name: str) -> Any:
+        return self._of_class(name, "RooAbsPdf")
+
+    def cat(self, name: str) -> Any:
+        return self._of_class(name, "RooCategory")
+
+    def catfunc(self, name: str) -> Any:
+        return self._of_class(name, "RooAbsCategory")
 
     def data(self, name: str) -> Any:
         return self._data.get(str(name))
@@ -237,7 +307,7 @@ class RooWorkspace(RooPrintable):
         return self._kind("RooAbsPdf")
 
     def allFunctions(self) -> RooArgSet:
-        return RooArgSet([n for n in self._nodes.values() if _is_function(n)])
+        return RooArgSet([n for n in self._nodes.values() if is_function(n)])
 
     def allData(self) -> list[Any]:
         return list(self._data.values())
@@ -324,51 +394,9 @@ class RooWorkspace(RooPrintable):
 
     # -- printing -----------------------------------------------------------------
 
-    def _snapshot_lines(self) -> list[str]:
-        """``reference_fit = (a0=0.488363 +/- 0.0241765,sigma1=0.5[C])``: each snapshot's line."""
-        return [
-            f"{name} = ({','.join(_snapshot_value(one) for one in saved)})"
-            for name, saved in self._snapshots.items()
-        ]
-
     def Print(self, option: str = "") -> None:
         """``RooWorkspace::Print``: each kind of content under its heading, sorted by name."""
-        cout.write(f"\nRooWorkspace({self._name}) {self._title} contents\n\n")
-        nodes = list(self._nodes.values())
-        _variables_section(nodes)
-        _section("p.d.f.s\n-------\n", [n for n in nodes if n.InheritsFrom("RooAbsPdf")])
-        _section("functions\n--------\n", [n for n in nodes if _is_function(n)])
-        _lines("datasets\n--------\n", _data_lines(self._data))
-        _lines(f"embedded datasets (in pdfs and functions)\n{'-' * 41}\n",
-               _data_lines(self._embedded))  # fmt: skip
-        self._print_rest()
-
-    def _print_rest(self) -> None:
-        """``Print``'s last sections: the snapshots, the named sets, the generic objects."""
-        _lines("parameter snapshots\n-------------------\n", self._snapshot_lines())
-        _lines(
-            "named sets\n----------\n",
-            [f"{k}:{self._sets[k].printValue()}" for k in sorted(self._sets)],
-        )
-        _lines(
-            "generic objects\n---------------\n",
-            [f"{o.ClassName()}::{o.GetName()}" for o in self._generic.values()],
-        )
-
-
-def _data_lines(data: dict[str, Any]) -> list[str]:
-    return [f"{d.ClassName()}::{d.GetName()}{d.get().printValue()}" for d in data.values()]
-
-
-def _is_function(node: Any) -> bool:
-    kinds = ("RooAbsPdf", "RooConstVar", "RooRealVar", "RooAbsCategory")
-    return node.InheritsFrom("RooAbsReal") and not any(node.InheritsFrom(k) for k in kinds)
-
-
-def _snapshot_value(var: Any) -> str:
-    """``a0=0.488363 +/- 0.0241765``, ``sigma1=0.5[C]``, ``Lumi=1 +/- 0.1[C]``: a saved
-    parameter's value as it prints itself, and ``[C]`` for a constant one."""
-    return f"{var.GetName()}={var.printValue()}" + ("[C]" if var.isConstant() else "")
+        print_workspace(self, option)
 
 
 def _class_and_name(node: Any) -> str:
@@ -415,28 +443,12 @@ def _snapshot_clone(node: Any) -> Any:
     return made
 
 
-def _variables_section(nodes: list[Any]) -> None:
-    """The variables and categories, as one set's value - or nothing, if there are none."""
-    kinds = ("RooRealVar", "RooCategory")
-    variables = RooArgSet([n for n in nodes if any(n.InheritsFrom(k) for k in kinds)])
-    if len(variables):
-        cout.write("variables\n---------\n" + variables.sorted_copy().printValue() + "\n\n")
-
-
-def _lines(heading: str, lines: list[str]) -> None:
-    """A heading and its lines, and a blank line - or nothing, for no lines."""
-    if lines:
-        cout.write(heading + "".join(line + "\n" for line in lines) + "\n")
-
-
-def _section(heading: str, nodes: list[Any]) -> None:
-    if not nodes:
-        return
-    cout.write(heading)
-    for node in sorted(nodes, key=lambda n: n.GetName()):
-        node.Print()
-    cout.write("\n")
-
-
 #: ``w->import(...)``: C++ spells ``Import`` as ROOT does; Python cannot name a method ``import``.
 setattr(RooWorkspace, "import", RooWorkspace.Import)
+
+
+def _named_originals(variables: Any) -> None:
+    """``RooFormula::changeDependents``: what a formula's variables are replaced with, when it is
+    copied, remember by what name it knew them."""
+    for one in variables:
+        one.setStringAttribute("origName", one.getStringAttribute("origName") or one.GetName())

@@ -126,6 +126,14 @@ def _collection(reader: Reader, made: Streamed) -> None:
     buf.resume(end)
 
 
+def _symmetric(reader: Reader, made: Streamed) -> None:
+    """``TMatrixTSym<double>``: its base's record, then the upper triangle row by row."""
+    base_ = reader.object("TMatrixTBase<double>")
+    made.m["TMatrixTBase<double>"] = base_
+    size = base_.get("fNrows")
+    made.m["rows"] = [reader.numbers("d", size - at) for at in range(size)]
+
+
 def _refused(reason: str) -> Any:
     def read(reader: Reader, made: Streamed) -> None:
         raise _errors.unsupported_error(reason)
@@ -144,6 +152,7 @@ def install() -> None:
             "RooRealVar": _real_var,
             "TList": _collection,
             "THashList": _collection,
+            "TMatrixTSym<double>": _symmetric,
             "RooTreeDataStore": _refused(
                 "this dataset is stored in a TTree (RooTreeDataStore); datasets are read here "
                 "from the vector store RooFit writes by default"

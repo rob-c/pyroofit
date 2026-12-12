@@ -19,7 +19,7 @@ from .. import kernels
 from .. import mathsfuncs as mf
 from ..pdf import RooAbsPdf, check_range
 from ..real import Context
-from ..variables import RooConstVar
+from ..variables import real_constant
 
 __all__ = ["RooBernstein", "RooChebychev", "RooExponential", "RooGaussian", "RooPolynomial",
            "RooPowerSum", "RooUniform", "ref"]
@@ -28,9 +28,7 @@ __all__ = ["RooBernstein", "RooChebychev", "RooExponential", "RooGaussian", "Roo
 def ref(arg: Any) -> Any:
     """``RooAbsReal::Ref``: a RooFit object as it is, a number as a constant named after it."""
     if isinstance(arg, (int, float, np.floating, np.integer)):
-        from ..printing import g
-
-        return RooConstVar(g(float(arg)), g(float(arg)), float(arg))
+        return real_constant(float(arg))
     return arg
 
 

@@ -219,8 +219,10 @@ class Reader:
             return text
         head, args = _template(text)
         version, end = self.buf.header()
-        if head in ("vector", "list", "deque", "set", "unordered_set", "multiset"):
-            found: Any = self._elements(args[0], self.buf.u32(), version)
+        if version & MEMBER_WISE and args[0].startswith("pair<"):
+            found: Any = self._fieldwise(*_template(args[0])[1])
+        elif head in ("vector", "list", "deque", "set", "unordered_set", "multiset"):
+            found = self._elements(args[0], self.buf.u32(), version)
         elif head in ("map", "unordered_map", "multimap"):
             found = self._mapping(args[0], args[1], version)
         else:
@@ -252,17 +254,22 @@ class Reader:
 
     def _mapping(self, key: str, value: str, version: int) -> dict[Any, Any]:
         if version & MEMBER_WISE:
-            if self.buf.i16() <= 0:
-                self.buf.u32()
-            count = self.buf.u32()
-            if not count:
-                return {}
-            keys = self._block(key, count)
-            return dict(zip(keys, self._block(value, count), strict=False))
+            return dict(self._fieldwise(key, value))
         count = self.buf.u32()
         pairs = [(self._one(key), self._one(value)) for _ in range(count)]
         return dict(pairs)
 
+
+    def _fieldwise(self, first: str, second: str) -> list[tuple[Any, Any]]:
+        """Pairs written as every first, then every second: the pair's version - or its
+        checksum, having none - and how many there are come before them."""
+        if self.buf.i16() <= 0:
+            self.buf.u32()
+        count = self.buf.u32()
+        if not count:
+            return []
+        firsts = self._block(first, count)
+        return list(zip(firsts, self._block(second, count), strict=True))
 
     def _block(self, item: str, count: int) -> list[Any]:
         """One member of every pair of a container written field by field: strings in a record

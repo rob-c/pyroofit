@@ -71,6 +71,10 @@ def reduced(data: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
     made._columns = {one.GetName(): data.column(one.GetName())[keep] for one in variables}
     made._weights = _part(data._weights, keep)
     made._sumw2 = _part(data._sumw2, keep)
+    if getattr(data, "_weight_var", None) is not None:
+        made._weight_var = data._weight_var.clone(data._weight_var.GetName())
     if "Name" in options:
         made.SetName(str(options.get("Name")))
+    data._leave_at_last(options.get("EventRange", 1))
+    made._leave_at_last()
     return made

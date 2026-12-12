@@ -69,9 +69,9 @@ def g(value: Any, digits: int | None = None) -> str:
     return format(number, f".{digits}g")
 
 
-#: How ``os << (const void*)nullptr`` reads: ``0x0`` from compiled code under PyROOT, ``0``
-#: in a macro cling runs - :mod:`xrdroot.pycint.dialect` says which while it runs one.
-NULL_POINTER = ["0x0"]
+#: How ``os << (const void*)nullptr`` reads: ``0``, from ROOT 6.40's compiled code and from a
+#: macro cling runs alike. Other C++ libraries write ``0x0`` or ``(nil)``, so it can be set.
+NULL_POINTER = ["0"]
 
 
 def address(obj: Any) -> str:

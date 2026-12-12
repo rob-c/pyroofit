@@ -115,10 +115,7 @@ class RooAddModel(RooResolutionModel):
         return self.generate_event(code, rng, bounds)
 
     def printMetaArgs(self) -> str:
-        text = ""
-        for i, model in enumerate(self.pdfs):
-            text += (" + " if i else "") + (
-                f"{self.coefs[i].GetName()} * " if i < len(self.coefs) else ""
-            )
-            text += model.GetName()
-        return text + " "
+        """``(f1 * gm1 + [%] * gm2)``: the fractions, the last model's what is left of them."""
+        names = [one.GetName() for one in self.coefs] + ["[%]"]
+        terms = [f"{names[i]} * {model.GetName()}" for i, model in enumerate(self.pdfs)]
+        return "(" + " + ".join(terms) + ") "

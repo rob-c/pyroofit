@@ -16,6 +16,7 @@ import numpy as np
 
 from ..arg import RooAbsArg
 from ..collections import RooArgSet, as_list
+from ..persisting import Written
 from ..printing import RooPrintable, g, kArgs, kClassName, kName, kValue
 
 __all__ = ["RooAbsData", "copies_of"]
@@ -29,7 +30,7 @@ def copies_of(variables: Iterable[Any]) -> RooArgSet:
     return made
 
 
-class RooAbsData(RooPrintable):
+class RooAbsData(RooPrintable, Written):
     """Events: a column per variable, and a weight per event."""
 
     #: ``RooAbsData::ErrorType``: how data points' error bars are drawn.
@@ -128,6 +129,12 @@ class RooAbsData(RooPrintable):
         for one in self._vars:  # every variable has its column, as long as the dataset
             one.load_value(self._columns[one.GetName()][index])
 
+    def _leave_at_last(self, stop: Any = None) -> None:
+        """Load the last event before ``stop``, as reading them one by one leaves a dataset."""
+        last = min(self.numEntries(), self.numEntries() if stop is None else int(stop)) - 1
+        if last >= 0:
+            self._load(last)
+
     def weight(self) -> float:
         index = getattr(self, "_current", 0)
         return float(self.weights()[index]) if self.numEntries() else 1.0
@@ -142,17 +149,6 @@ class RooAbsData(RooPrintable):
 
         return selected(self, cut, rng)
 
-    def Write(self, name: str = "", option: int = 0, bufsize: int = 0) -> int:
-        """``TObject::Write``: into whatever directory is current, as a workspace is.
-
-        A dataset is written by the ROOT layer, which owns the directories; this asks
-        it for the current one rather than importing the layer above.
-        """
-        from pyroofit import hooks as plugins
-
-        current = plugins.lookup("roofit.current_directory")
-        write = getattr(current(), "WriteTObject", None) if current is not None else None
-        return int(write(self, name or self.GetName())) if write is not None else 0
 
     def sumEntries(self, cut: Any = None, rng: Any = None) -> float:
         keep = self.mask(cut, rng)

@@ -14,16 +14,19 @@ from .messages import INFO, log
 __all__ = ["rename_all"]
 
 
-def rename_all(top: Any, suffix: str, existing: dict[str, Any]) -> None:
+def rename_all(
+    top: Any, suffix: str, existing: Any, only: Any = None, workspace: str = "w"
+) -> None:
+    """Every node under ``top`` but the variables - or ``only`` the names given - suffixed."""
     for node in list(top._walk()):
-        if node.isFundamental():
+        if node.isFundamental() or (only is not None and node.GetName() not in only):
             continue
         new = f"{node.GetName()}_{suffix}"
         log(
             None,
             INFO,
             "ObjectHandling",
-            "RooWorkspace::import(w) Resolving name conflict in "
+            f"RooWorkspace::import({workspace}) Resolving name conflict in "
             f"workspace by changing name of imported node  {node.GetName()} to {new}",
         )
         node.SetName(new)

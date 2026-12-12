@@ -19,13 +19,13 @@ from typing import Any
 
 import numpy as np
 
-from ..collections import RooArgList, as_list
+from ..collections import RooArgList, alternated, as_list
 from ..messages import WARNING, log
 from ..pdf import CAN_NOT_BE_EXTENDED, MUST_BE_EXTENDED, RooAbsPdf
 from ..printing import g
 from ..real import Context, RooAbsReal
 from ..selection import active
-from ..variables import RooConstVar
+from ..variables import real_constant
 
 
 def g6(value: Any) -> str:
@@ -94,7 +94,7 @@ class RooAddPdf(RooAbsPdf):
     def _recursive_coefs(self, pdfs: list[Any], coefs: list[Any]) -> list[Any]:
         made: list[Any] = []
         given: list[Any] = []
-        for pdf, coef in zip(pdfs, [*coefs, RooConstVar("1", "1", 1.0)], strict=False):
+        for pdf, coef in zip(pdfs, [*coefs, real_constant(1.0)], strict=False):
             given.append(coef)
             if len(given) == 1:
                 made.append(coef)
@@ -105,12 +105,7 @@ class RooAddPdf(RooAbsPdf):
 
     def servers(self) -> list[Any]:
         """The components and their coefficients in turn: RooFit adds them to the list that way."""
-        found: list[Any] = []
-        for i, pdf in enumerate(self.pdfs):
-            found.append(pdf)
-            if i < len(self.coefs):
-                found.append(self.coefs[i])
-        return found
+        return alternated(self.pdfs, list(self.coefs))
 
     # -- coefficients -------------------------------------------------------------
 

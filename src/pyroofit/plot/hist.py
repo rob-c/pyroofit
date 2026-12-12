@@ -63,6 +63,8 @@ class RooHist(GraphAccess, Graph):
     #: The events plotted - their values and weights - for counting those in a range.
     data_values: Any = None
     data_weights: Any = None
+    #: Each point's height before it was scaled to its bin's width, where that was done.
+    original: Any = None
 
     def __init__(
         self,
@@ -84,6 +86,7 @@ class RooHist(GraphAccess, Graph):
             yerr=(np.asarray(ylow, float), np.asarray(yhigh, float)),
         )
         super().__init__("TGraphAsymmErrors", made.members)
+        self._core["TAttFill"]["fFillStyle"] = 1000  # as TGraph's constructor has it: solid
         self._core["TAttMarker"]["fMarkerStyle"] = 8
         #: How many events are in the plot's bins, and in all.
         self.entries = 0.0
@@ -145,6 +148,7 @@ def from_counts(
     made = RooHist(name, "", centers, counts * factor, half, half, low * factor, high * factor)
     made.entries = float(np.sum(counts))
     made.nominal_width = nominal
+    made.original = counts
     return made
 
 

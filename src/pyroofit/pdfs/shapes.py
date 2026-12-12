@@ -244,7 +244,7 @@ class RooPoisson(_Shape):
     def __init__(self, name: Any, title: Any, x: Any, mean: Any, noRounding: bool = False) -> None:
         super().__init__(name, title, x, mean)
         self._no_rounding = bool(noRounding)
-        self._protect = False
+        self._protect = True
         check_range(self, [self.x, self.mean], 0.0, math.inf, closed=True)
 
     def setNoRounding(self, flag: bool = True) -> None:

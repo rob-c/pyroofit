@@ -280,3 +280,17 @@ def _flexible(builder: Builder, record: Streamed) -> Any:
                              record.get("_interpCode"))  # fmt: skip
     made._boundary = float(record.get("_interpBoundary") or 1.0)
     return made
+
+
+@maker("PiecewiseInterpolation")
+def _piecewise(builder: Builder, record: Streamed) -> Any:
+    from ..pdfs.histfactory import PiecewiseInterpolation
+
+    made = PiecewiseInterpolation(name_of(record), title_of(record),
+                                  builder.proxy(record, "_nominal"),
+                                  builder.listed(record, "_lowSet"),
+                                  builder.listed(record, "_highSet"),
+                                  builder.listed(record, "_paramSet"),
+                                  record.get("_interpCode"))  # fmt: skip
+    made.setPositiveDefinite(bool(record.get("_positiveDefinite")))
+    return made

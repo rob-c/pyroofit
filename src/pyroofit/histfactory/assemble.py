@@ -39,6 +39,7 @@ def _shape_name(first: str) -> str:
 def total_expected(ws: Any, name: str, scales: list[Any], funcs: list[list[Any]]) -> None:
     """``MakeTotalExpected``: ``<channel>_model``, the samples' shapes times their scales."""
     from pyroofit.functions import RooProduct
+    from pyroofit.numintconfig import by_bins
     from pyroofit.pdfs.histfactory import RooBinWidthFunction
     from pyroofit.pdfs.realsum import RooRealSumPdf
 
@@ -56,6 +57,7 @@ def total_expected(ws: Any, name: str, scales: list[Any], funcs: list[list[Any]]
         ws.Import(RooProduct(product, own[0].GetTitle(), own), RooCmdArg("RecycleConflictNodes"))
         shapes.add(ws.function(product))
     total = RooRealSumPdf(name, name, list(shapes), list(coefs), True)
+    by_bins(total, 1, 2, 3)
     total.setForceNumInt(True)
     total.setAttribute("GenerateBinned")
     total.setAttribute("BinnedLikelihood")

@@ -11,20 +11,22 @@ from typing import Any
 from pyroofit.io.build import Builder, name_of, title_of
 from pyroofit.io.stream import Streamed
 
+#: What a ``ModelConfig`` names in its workspace, and ROOT's member each name is kept in.
+CONFIG_MEMBERS = (
+    ("Pdf", "fPdfName"), ("PriorPdf", "fPriorPdfName"), ("ProtoData", "fProtoDataName"),
+    ("Snapshot", "fSnapshotName"), ("POI", "fPOIName"), ("NuisParams", "fNuisParamsName"),
+    ("ConstrainedParams", "fConstrParamsName"), ("Observables", "fObservablesName"),
+    ("ConditionalObservables", "fConditionalObsName"),
+    ("GlobalObservables", "fGlobalObsName"), ("ExternalConstraints", "fExtConstraintsName"),
+)  # fmt: skip
+
 
 def make_model_config(builder: Builder, record: Streamed) -> Any:
     """The names of the density and the sets, in the workspace being read."""
     from .modelconfig import ModelConfig
 
     made = ModelConfig(name_of(record), title_of(record))
-    for key, member in (("Pdf", "fPdfName"), ("PriorPdf", "fPriorPdfName"),
-                        ("ProtoData", "fProtoDataName"), ("Snapshot", "fSnapshotName"),
-                        ("POI", "fPOIName"), ("NuisParams", "fNuisParamsName"),
-                        ("ConstrainedParams", "fConstrParamsName"),
-                        ("Observables", "fObservablesName"),
-                        ("ConditionalObservables", "fConditionalObsName"),
-                        ("GlobalObservables", "fGlobalObsName"),
-                        ("ExternalConstraints", "fExtConstraintsName")):  # fmt: skip
+    for key, member in CONFIG_MEMBERS:
         made._names[key] = str(record.get(member) or "")
     return made
 

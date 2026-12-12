@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyroofit.printing import g
+from pyroofit.printing import NULL_POINTER, g
 
 from .systematics import Constraint, HistFactoryError, _Histograms, _write
 
@@ -239,6 +239,15 @@ class Asimov:
     def GetParamsToSet(self) -> dict[str, float]:
         return self._values
 
+    def _missing(self, param: str, setting: str) -> HistFactoryError:
+        """What ROOT prints, streaming the variable it did not find, and then throws."""
+        from pyroofit import cout
+
+        cout.write(f"Error: Trying to set variable: {NULL_POINTER[0]} {setting} in creation of "
+                   f"asimov dataset: {self._name} but this variable doesn't appear to exist in "
+                   "the workspace\n")  # fmt: skip
+        return HistFactoryError(f"HistFactory - the workspace has no variable {param}")
+
     def ConfigureWorkspace(self, wspace: Any) -> None:
         """The parameters in the workspace set, then fixed, as the Asimov dataset wants them."""
         from pyroofit import cout
@@ -246,10 +255,7 @@ class Asimov:
         for param, value in sorted(self._values.items()):
             var = wspace.var(param)
             if var is None:
-                cout.write("Error: Trying to set variable: 0x0 to a specific value in creation "
-                           f"of asimov dataset: {self._name} but this variable doesn't appear to "
-                           "exist in the workspace\n")  # fmt: skip
-                raise HistFactoryError(f"HistFactory - the workspace has no variable {param}")
+                raise self._missing(param, "to a specific value")
             if not var.inRange(value, None):
                 from pyroofit.printing import address
 
@@ -262,9 +268,6 @@ class Asimov:
         for param, constant in sorted(self._fix.items()):
             var = wspace.var(param)
             if var is None:
-                cout.write("Error: Trying to set variable: 0x0 constant in creation of asimov "
-                           f"dataset: {self._name} but this variable doesn't appear to exist in "
-                           "the workspace\n")  # fmt: skip
-                raise HistFactoryError(f"HistFactory - the workspace has no variable {param}")
+                raise self._missing(param, "constant")
             cout.write(f"Configuring Asimov Dataset: Setting {param} to constant \n")
             var.setConstant(constant)

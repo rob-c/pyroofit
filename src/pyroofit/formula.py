@@ -76,8 +76,14 @@ class RooFormula:
         """The variables the formula really uses, in the order given."""
         return [self.args[i] for i in self.used]
 
-    def evaluate(self, ctx: dict[str, Any]) -> Any:
-        values = {_alias(i): self.args[i].compute(ctx) for i in self.used}
+    def evaluate(self, ctx: dict[str, Any], actual: Any = None) -> Any:
+        """The value with the variables it was given, or with ``actual`` in their places.
+
+        A node's formula is shared by its copies, whose inputs may since have been replaced by
+        others: those are ``actual``, in the order of :meth:`actual`.
+        """
+        inputs = self.actual() if actual is None else actual
+        values = {_alias(i): one.compute(ctx) for i, one in zip(self.used, inputs, strict=True)}
         found = self._compiled(values)
         return found if np.ndim(found) else float(found)
 

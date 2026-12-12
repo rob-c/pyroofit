@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..collections import as_list
+from ..collections import alternated, as_list
 from ..pdf import CAN_BE_EXTENDED, CAN_NOT_BE_EXTENDED, RooAbsPdf
 from ..real import Context
 from ..selection import active
@@ -28,6 +28,10 @@ class RooRealSumPdf(RooAbsPdf):
         self.funcs = self._list_proxy("!funcList", as_list(funcs))
         self.coefs = self._list_proxy("!coefList", as_list(coefs))
         self._extended = bool(extended)
+
+    def servers(self) -> list[Any]:
+        """The functions and their coefficients in turn, as RooFit adds them to the list."""
+        return alternated(self.funcs, list(self.coefs))
 
     def _coefficients(self, ctx: Context) -> list[Any]:
         values = [c.compute(ctx) for c in self.coefs]

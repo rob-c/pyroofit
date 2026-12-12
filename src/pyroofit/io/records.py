@@ -36,6 +36,7 @@ def named(record: Streamed, name: str, title: str) -> None:
 
 
 def record(classname: str, *, inherited: bool = False) -> Streamed:
+    """A record of ``classname`` with every member empty, as its constructor leaves it."""
     if classname not in LAYOUTS:
         raise _errors.unsupported_error(
             f"Writing the workspace class {classname} is not implemented. "
@@ -65,7 +66,7 @@ def _held_default(kind: int, typename: str) -> Any:
     if kind == 65:
         return ""
     if kind in (61, 62, 63):
-        return record(typename.rstrip("*"))
+        return object_list([]) if typename == "TList" else record(typename.rstrip("*"))
     if kind in (64, 69):
         return None
     text = _clean(typename)
@@ -76,7 +77,11 @@ def _held_default(kind: int, typename: str) -> Any:
 
 
 def _custom_defaults(made: Streamed, classname: str) -> None:
-    if classname == "RooRealVar":
+    if classname == "RooAbsCollection":
+        made.m["_allRRV"] = True  # until something that is not a RooRealVar is in it
+    elif classname == "RooAbsReal":
+        made.m["_plotBins"] = 100
+    elif classname == "RooRealVar":
         made.m["_sharedProp"] = record("RooRealVarSharedProperties")
     elif classname == "RooRefArray":
         made.m.update(TObject={}, fName="", fLowerBound=0, pid=0, uids=[])
@@ -102,8 +107,16 @@ def _uuid(made: Streamed) -> None:
 def collection(classname: str, items: list[Any], name: str = "", owned: bool = False) -> Streamed:
     made = record(classname)
     put(made, "_list", items)
+    put(made, "_allRRV", all(one.cls == "RooRealVar" for one in items))
     put(made, "_name", name)
     put(made, "_ownCont", owned)
+    return made
+
+
+def object_list(items: list[Any]) -> Streamed:
+    """A ``TList`` of ``items``, which no donor describes: its streamer is written by hand."""
+    made = Streamed("TList")
+    made.m.update(TObject={}, fName="", items=items)
     return made
 
 

@@ -48,6 +48,34 @@ def linked(writer: Writer, value: Streamed) -> None:
     writer.buf.string(value.get("_name"))
 
 
+def object_list(writer: Writer, value: Streamed) -> None:
+    """``TList``: each object, and the empty option it was added with."""
+    at = writer.buf.start(5)
+    writer.tobject(value.get("TObject"))
+    writer.buf.string(value.get("fName"))
+    items = value.get("items")
+    writer.buf.i32(len(items))
+    for item in items:
+        writer.pointer(item)
+        writer.buf.string("")
+    writer.buf.end(at)
+
+
+def symmetric(writer: Writer, value: Streamed) -> None:
+    """``TMatrixTSym``: its base's record, then - outside it - the upper triangle."""
+    writer.object(value.get("TMatrixTBase<double>"), "TMatrixTBase<double>")
+    for row in value.get("rows"):
+        for number in row:
+            writer.number("d", number)
+
+
+#: Streamers that write records of their own, with no byte count round them.
+WHOLE: dict[str, Callable[[Writer, Streamed], None]] = {
+    "RooLinkedList": linked,
+    "TList": object_list,
+    "TMatrixTSym<double>": symmetric,
+}
+
 #: Streamers whose on-file representation differs from their declared data members.
 CUSTOM: dict[str, Callable[[Writer, Streamed], None]] = {
     "RooWorkspace::CodeRepo": code_repo,
