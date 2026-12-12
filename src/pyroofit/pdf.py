@@ -18,6 +18,7 @@ import math
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from pyrandom.contraction import fmuladd
 
 from . import evalerrors
 from .arg import configuration_key
@@ -272,7 +273,7 @@ class RooAbsPdf(RooAbsReal):
         """``RooAbsPdf::extendedTerm``: the Poisson term of an extended likelihood."""
         if abs(expected) < 1e-10 and abs(observed) < 1e-10:
             return 0.0
-        extra = expected - observed * math.log(expected) if expected > 0 else math.nan
+        extra = fmuladd(-observed, math.log(expected), expected) if expected > 0 else math.nan
         if sumw2 != 0.0:
             extra *= sumw2 / observed
         return extra

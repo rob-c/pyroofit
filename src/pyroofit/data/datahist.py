@@ -324,7 +324,7 @@ class RooDataHist(RooAbsData):
     def _empty(self) -> None:
         """A bin for every combination of the variables' bins, each weighing nothing."""
         centres = [
-            e if isinstance(one, RooAbsCategory) else 0.5 * (e[1:] + e[:-1])
+            e if isinstance(one, RooAbsCategory) else one.getBinning().centres()
             for one, e in zip(self._vars, self._edges(), strict=True)
         ]
         grid = list(itertools.product(*centres)) or [()]
@@ -494,8 +494,10 @@ class RooDataHist(RooAbsData):
 
     def binVolumes(self) -> np.ndarray[Any, Any]:
         widths = [
-            np.ones(len(one.states())) if isinstance(one, RooAbsCategory) else np.diff(e)
-            for one, e in zip(self._vars, self._edges(), strict=True)
+            np.ones(len(one.states()))
+            if isinstance(one, RooAbsCategory)
+            else one.getBinning().widths()
+            for one in self._vars
         ]
         grid = list(itertools.product(*widths)) or [()]
         return np.array([float(np.prod(point)) for point in grid])

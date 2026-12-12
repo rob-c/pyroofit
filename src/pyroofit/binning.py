@@ -6,6 +6,11 @@ ends, and ``setBins(50, "cache")`` a second uniform binning. All are
 :class:`RooBinning`\\ s here, a list of boundaries, with
 :class:`RooUniformBinning` and :class:`RooRangeBinning` as ROOT's ways of
 making one.
+
+A uniform binning's edges and centres are ``xlo + i w`` and ``xlo + (i + 0.5) w``, and all
+its bins are of one width ``w``: not the differences and the means of the edges, which are
+not quite equal. Binned data are made at those centres with those widths, so a fit of them
+sees the difference; and the sums are rounded as the machine's compiler rounds them.
 """
 
 from __future__ import annotations
@@ -14,8 +19,17 @@ import math
 from typing import Any
 
 import numpy as np
+from pyrandom.contraction import fmuladd
 
 __all__ = ["RooAbsBinning", "RooBinning", "RooRangeBinning", "RooUniformBinning"]
+
+
+def _uniform_edges(low: float, high: float, bins: int) -> np.ndarray[Any, Any]:
+    """``RooUniformBinning::array``, its last edge the range's end and no other number: what is
+    at the end is then in the last bin."""
+    edges = np.asarray(fmuladd(np.arange(bins + 1.0), (high - low) / bins, low))
+    edges[-1] = high
+    return edges
 
 
 class RooAbsBinning:
@@ -64,7 +78,7 @@ class RooAbsBinning:
     def array(self) -> np.ndarray[Any, Any]:
         """Every boundary, from the lowest to the highest."""
         if self._uniform:
-            return np.linspace(self._low, self._high, self._bins + 1)
+            return _uniform_edges(self._low, self._high, self._bins)
         inside = sorted({self._low, self._high, *self._edges})
         return np.asarray(inside, dtype=np.float64)
 
@@ -81,6 +95,15 @@ class RooAbsBinning:
     def binWidth(self, index: int) -> float:
         edges = self.array()
         return float(edges[index + 1] - edges[index])
+
+    def centres(self) -> np.ndarray[Any, Any]:
+        """Every bin's centre."""
+        edges = self.array()
+        return 0.5 * (edges[1:] + edges[:-1])
+
+    def widths(self) -> np.ndarray[Any, Any]:
+        """Every bin's width."""
+        return np.diff(self.array())
 
     def averageBinWidth(self) -> float:
         return (self._high - self._low) / self.numBins()
@@ -120,8 +143,18 @@ class RooUniformBinning(RooAbsBinning):
 
     def binCenter(self, index: int) -> float:
         """``xlo + (i + 0.5) w``, as ``RooUniformBinning`` works it out - not the edges' mean."""
-        width = (self.highBound() - self.lowBound()) / self._bins
-        return float(self.lowBound() + (index + 0.5) * width)
+        low = float(self.lowBound())
+        return fmuladd(index + 0.5, self.binWidth(index), low)
+
+    def binWidth(self, index: int) -> float:
+        return float((self.highBound() - self.lowBound()) / self._bins)
+
+    def centres(self) -> np.ndarray[Any, Any]:
+        low = float(self.lowBound())
+        return np.asarray(fmuladd(np.arange(self._bins) + 0.5, self.binWidth(0), low))
+
+    def widths(self) -> np.ndarray[Any, Any]:
+        return np.full(self._bins, self.binWidth(0))
 
 
 class RooRangeBinning(RooUniformBinning):
@@ -143,7 +176,7 @@ class RooBinning(RooAbsBinning):
         if len(numbers) == 3:  # RooBinning(nbins, xlo, xhi)
             super().__init__(numbers[1], numbers[2], name)
             self._uniform = False
-            self._edges = list(np.linspace(numbers[1], numbers[2], int(numbers[0]) + 1))
+            self.addUniform(*numbers)
             return
         low, high = (numbers + [-math.inf, math.inf][len(numbers) :])[:2]
         super().__init__(low, high, name)
@@ -158,8 +191,10 @@ class RooBinning(RooAbsBinning):
         self.addBoundary(2 * mirrorPoint - boundary)
 
     def addUniform(self, nbins: int, low: float, high: float) -> None:
-        for edge in np.linspace(low, high, int(nbins) + 1):
-            self.addBoundary(float(edge))
+        """``nbins`` equal bins' boundaries, each the mean of the ends weighed by its distances."""
+        count = int(nbins)
+        for i in range(count + 1):
+            self.addBoundary(fmuladd((count - i) / count, float(low), i / count * float(high)))
 
     def removeBoundary(self, boundary: float) -> bool:
         """ROOT's answer, the other way round from what one expects: ``False`` if it was there."""
@@ -223,7 +258,7 @@ class RooParamBinning(RooUniformBinning):
         )
 
     def array(self) -> np.ndarray[Any, Any]:
-        return np.linspace(float(self.lowBound()), float(self.highBound()), self._bins + 1)
+        return _uniform_edges(float(self.lowBound()), float(self.highBound()), self._bins)
 
     def clone(self, name: Any = None) -> Any:
         return RooParamBinning(
