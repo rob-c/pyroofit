@@ -8,9 +8,10 @@ Python iterable stand where one is wanted - ``{x}``, ``[a0, a1]`` - so
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from typing import Any, TypeVar
 
+from .persisting import Written
 from .printing import (
     RooPrintable,
     kClassName,
@@ -20,7 +21,7 @@ from .printing import (
     kValue,
 )
 
-__all__ = ["RooAbsCollection", "RooArgList", "RooArgSet", "as_list", "names_of"]
+__all__ = ["RooAbsCollection", "RooArgList", "RooArgSet", "alternated", "as_list", "names_of"]
 
 
 def _flat(items: Iterable[Any]) -> Iterator[Any]:
@@ -42,6 +43,17 @@ def _flat(items: Iterable[Any]) -> Iterator[Any]:
             yield item
 
 
+def alternated(first: Iterable[Any], second: Sequence[Any]) -> list[Any]:
+    """The members of two lists in turn, each once: how RooFit's sums add their terms and
+    coefficients to their inputs, the one list running on when the other ends."""
+    found: list[Any] = []
+    for i, one in enumerate(first):
+        for each in (one, *second[i : i + 1]):
+            if not any(each is seen for seen in found):
+                found.append(each)
+    return found
+
+
 def _constant(item: Any) -> Any:
     """A member as a collection holds it: a number as the ``RooConstVar`` ROOT makes of it
     (``RooArgSet(-0.1, 0.004)``, rf311), anything else as it is."""
@@ -56,7 +68,7 @@ def _constant(item: Any) -> Any:
 _C = TypeVar("_C", bound="RooAbsCollection")
 
 
-class RooAbsCollection(RooPrintable):
+class RooAbsCollection(RooPrintable, Written):
     """What a set and a list share: their members, found by name or position."""
 
     #: Whether a second member of the same name is refused.

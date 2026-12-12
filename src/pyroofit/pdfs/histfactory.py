@@ -23,6 +23,7 @@ from pyroofit._random import libm
 
 from ..arg import configuration_changed
 from ..collections import as_list
+from ..numintconfig import bin_integrated, by_bins
 from ..real import Context, RooAbsReal
 
 __all__ = ["FlexibleInterpVar", "ParamHistFunc", "PiecewiseInterpolation", "RooBinWidthFunction",
@@ -243,12 +244,17 @@ class PiecewiseInterpolation(RooAbsReal):
         self.params = self._list_proxy("!paramSet", as_list(paramSet))
         self._codes = [int(c) for c in codes] if codes is not None else [0] * len(self.params)
         self._positive = False
+        by_bins(self, 1)
 
     def setPositiveDefinite(self, flag: bool = True) -> None:
         self._positive = bool(flag)
 
     def positiveDefinite(self) -> bool:
         return self._positive
+
+    def setBinIntegrator(self, allVars: Any) -> bool:
+        """Integrate over the one observable given by its own bins."""
+        return bin_integrated(self, allVars)
 
     def setInterpCode(self, param: Any, code: int, silent: bool = False) -> None:
         self._codes[self.params.index(param)] = int(code)

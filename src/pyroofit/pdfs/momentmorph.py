@@ -25,6 +25,7 @@ from ..binning import RooBinning
 from ..collections import RooArgList, as_list
 from ..customizer import RooCustomizer
 from ..funcmoments import make_moment
+from ..numintconfig import bin_integrated
 from ..real import Context, RooAbsReal
 from ..variables import RooRealVar
 
@@ -193,16 +194,7 @@ class RooMomentMorphFuncND(RooAbsReal):
 
     def setBinIntegrator(self, allVars: Any) -> bool:
         """Integrate over the one observable given by its own bins."""
-        variables = as_list(allVars)
-        if len(variables) != 1:
-            from .. import cout
-
-            cout.write("Currently BinIntegrator only knows how to deal with 1-d \n")
-            return False
-        config: Any = self.specialIntegratorConfig(True)
-        config.method1D().setLabel("RooBinIntegrator")
-        config.getConfigSection("RooBinIntegrator").setRealValue("numBins", variables[0].numBins())
-        return True
+        return bin_integrated(self, allVars)
 
     # -- fractions ----------------------------------------------------------------
 

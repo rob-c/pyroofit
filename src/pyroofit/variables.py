@@ -21,7 +21,7 @@ from .printing import g, kClassName, kExtras, kName, kValue
 from .real import Context, RooAbsReal
 from .shared import SharedBinnings
 
-__all__ = ["RooAbsRealLValue", "RooConstVar", "RooRealVar", "is_infinite"]
+__all__ = ["RooAbsRealLValue", "RooConstVar", "RooRealVar", "is_infinite", "real_constant"]
 
 #: ``RooNumber::infinity()``.
 INFINITY = math.inf
@@ -279,7 +279,7 @@ class RooRealVar(RooAbsRealLValue):
     def _param_binning(low: Any, high: Any, bins: int = 100, name: str = "") -> RooParamBinning:
         """A range whose ends are functions - numbers are made constants - of ``bins`` bins."""
         ends = [
-            one if hasattr(one, "getVal") else RooConstVar(g(one), g(one), float(one))
+            one if hasattr(one, "getVal") else real_constant(one)
             for one in (low, high)
         ]
         return RooParamBinning(ends[0], ends[1], bins, name)
@@ -495,6 +495,7 @@ class RooConstVar(RooAbsReal):
     def __init__(self, name: Any = "", title: Any = "", value: float = 0.0) -> None:
         super().__init__(name, title)
         self._val = float(value)
+        self.setAttribute("Constant", True)
 
     def isFundamental(self) -> bool:
         return True
@@ -516,3 +517,10 @@ class RooConstVar(RooAbsReal):
 
     def copy_value_from(self, other: Any) -> None:
         """A constant keeps its value."""
+
+
+def real_constant(value: float) -> RooConstVar:
+    """``RooRealConstant::value``: a constant named after its value, marked as that factory's."""
+    made = RooConstVar(g(float(value)), g(float(value)), float(value))
+    made.setAttribute("RooRealConstant_Factory_Object", True)
+    return made

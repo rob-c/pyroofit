@@ -25,6 +25,7 @@ from typing import Any
 
 from . import cout
 from .collections import RooArgList, RooArgSet, as_list
+from .persisting import Written
 from .printing import (
     RooPrintable,
     address,
@@ -121,7 +122,7 @@ def _copy_constructing(init: Any) -> Any:
     return made
 
 
-class RooAbsArg(RooPrintable):
+class RooAbsArg(RooPrintable, Written):
     """A node of a model: named, titled, made of other nodes, with attributes."""
 
     #: How ``printCompactTree`` marks this node's inputs: for their value, their shape, or both.

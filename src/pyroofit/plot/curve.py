@@ -130,6 +130,7 @@ class RooCurve(GraphAccess, Graph):
     def __init__(self, name: str, title: str, x: Any, y: Any) -> None:
         made = Graph.new(name, x, y, title=title)
         super().__init__("TGraph", made.members)
+        self._core["TAttFill"]["fFillStyle"] = 1000  # as TGraph's constructor has it: solid
         self._core["TAttLine"]["fLineWidth"] = 3
         self._core["TAttLine"]["fLineColor"] = BLUE
         self.y_label = title

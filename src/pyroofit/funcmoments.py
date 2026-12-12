@@ -15,6 +15,7 @@ import numpy as np
 
 from .collections import as_list
 from .functions import RooFormulaVar, RooProduct
+from .numintconfig import by_bins
 from .printing import g
 from .real import Context, RooAbsReal
 
@@ -46,9 +47,7 @@ class RooAbsMoment(RooAbsReal):
     def _ratio(self, weighted: Any, ctx: Context) -> Any:
         """The integral of ``weighted`` over the function's own."""
         if self.func.isBinnedDistribution(self._names):
-            config = weighted.specialIntegratorConfig(True)
-            for method in (config.method1D(), config.method2D(), config.methodND()):
-                method.setLabel("RooBinIntegrator")
+            by_bins(weighted, 1, 2, 3)
         own = self.func.integrate(self._names, ctx)
         return weighted.integrate(self._names, ctx) / own
 

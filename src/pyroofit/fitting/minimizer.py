@@ -87,6 +87,17 @@ def _at_limit(par: Any, value: float) -> float:
     return value
 
 
+def _without_minos(par: Any) -> None:
+    """The asymmetric errors where MINOS found none: RooFit asks for them all the same and is
+    given the parabolic error for both, so the lower one is positive and the parameter does
+    not count as having asymmetric errors; a parameter with no error has them taken away."""
+    error = float(par.getError())
+    if error > 0:
+        par.setAsymError(error, error)
+    else:
+        par.removeAsymError()
+
+
 class RooMinimizer:
     """Minuit, minimising ``function`` over its free parameters."""
 
@@ -485,8 +496,8 @@ class RooMinimizer:
             error = self.minuit.merrors.get(par.GetName()) if minos else None
             if error is not None:
                 par.setAsymError(float(error.lower), float(error.upper))
-            elif not minos:
-                par.removeAsymError()
+            else:
+                _without_minos(par)
 
     def _print_results(self) -> None:
         """``Minuit2Minimizer::PrintResults``."""

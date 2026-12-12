@@ -16,6 +16,7 @@ import numpy as np
 from ..collections import RooArgList, RooArgSet, as_list
 from ..matrix import TMatrixDSym
 from ..messages import ERROR, log
+from ..persisting import Written
 from ..printing import RooPrintable, g, kClassName, kName, kValue
 from ..variables import RooRealVar
 
@@ -77,7 +78,7 @@ def _correlation_axis(start: tuple[float, float], end: tuple[float, float]) -> A
     return axis
 
 
-class RooFitResult(RooPrintable):
+class RooFitResult(RooPrintable, Written):
     """The outcome of one fit."""
 
     def __init__(self, name: str = "", title: str = "") -> None:
@@ -168,17 +169,6 @@ class RooFitResult(RooPrintable):
     def floatParsFinal(self) -> RooArgList:
         return self._final
 
-    def Write(self, name: str = "", option: int = 0, bufsize: int = 0) -> int:
-        """``Write``: into whatever directory is current, as a workspace is.
-
-        A fit result is written by the ROOT layer, which owns the directories; this asks
-        it for the current one rather than importing the layer above.
-        """
-        from pyroofit import hooks as plugins
-
-        current = plugins.lookup("roofit.current_directory")
-        write = getattr(current(), "WriteTObject", None) if current is not None else None
-        return int(write(self, name or self.GetName())) if write is not None else 0
 
     def plotOn(self, frame: Any, parName1: Any, parName2: Any, options: str = "ME") -> Any:
         """``plotOn(frame, par1, par2, options)``: the two parameters' correlation picture.
@@ -280,10 +270,19 @@ class RooFitResult(RooPrintable):
 
     def correlationMatrix(self) -> TMatrixDSym:
         self._show_global = True
-        sigma = np.sqrt(np.diag(self._cov))
-        with np.errstate(invalid="ignore", divide="ignore"):
-            corr = self._cov / np.outer(sigma, sigma)
-        return TMatrixDSym(len(self._cov), np.nan_to_num(corr))
+        return TMatrixDSym(len(self._cov), self.correlations())
+
+    def correlations(self) -> np.ndarray[Any, Any]:
+        """The correlation coefficients, asking for which shows nothing more when printed."""
+        variances = np.diag(self._cov)
+        products = np.outer(variances, variances)
+        found = np.zeros_like(self._cov)
+        np.divide(self._cov, np.sqrt(np.abs(products)), out=found, where=products > 0)
+        return found
+
+    def global_correlations(self) -> np.ndarray[Any, Any]:
+        """Each parameter's correlation with the best combination of the others."""
+        return _global_cc(self._cov)
 
     def correlationHist(self, name: Any = "correlation_matrix") -> Any:
         """``correlationHist``: the correlation matrix as a ``TH2D`` - a parameter's column left

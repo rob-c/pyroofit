@@ -19,13 +19,14 @@ from typing import Any
 from .cmdargs import commands
 from .collections import RooArgSet, as_list
 from .messages import ERROR, INFO, log
+from .persisting import Written
 from .printing import RooPrintable
 from .workspaceprint import is_function, print_workspace
 
 __all__ = ["RooWorkspace"]
 
 
-class RooWorkspace(RooPrintable):
+class RooWorkspace(RooPrintable, Written):
     """A workspace: nodes by name, datasets, named sets, snapshots."""
 
     def __init__(self, name: Any = "", title: Any = "", *args: Any) -> None:
@@ -72,30 +73,7 @@ class RooWorkspace(RooPrintable):
             return False
         return True
 
-    def _write_into(self, directory: Any, name: str) -> int:
-        """The actual file key supplies both ROOT's return count and visible metadata."""
-        from .io.wworkspace import write_workspace, written_key
 
-        writer = directory._writable()
-        identity = write_workspace(writer, name, self)
-        key = directory._note_key(name, self.GetTitle(), self.ClassName())
-        key._key = written_key(writer, name, self.ClassName())
-        if identity is not None:
-            process = directory.GetFile()._note_key(*identity, "TProcessID")
-            process._key = written_key(writer._file, identity[0], "TProcessID")
-        return int(key.GetNbytes())
-
-    def Write(self, name: str = "", option: int = 0, bufsize: int = 0) -> int:
-        """``Write``: into whatever directory is current, through the provider that names it.
-
-        A workspace is written by the ROOT layer, which owns the directories; this asks it for
-        the current one rather than importing the layer above.
-        """
-        from pyroofit import hooks as plugins
-
-        current = plugins.lookup("roofit.current_directory")
-        write = getattr(current(), "WriteTObject", None) if current is not None else None
-        return int(write(self, name or self.GetName())) if write is not None else 0
 
     # -- importing ----------------------------------------------------------------
 
@@ -183,6 +161,8 @@ class RooWorkspace(RooPrintable):
                 continue
             node.setAttribute("SnapShot_ExtRefClone")
             self._nodes[node.GetName()] = node
+            if hasattr(node, "formula"):
+                _named_originals(node.actual)
             held = getattr(node, "dataHist", None)
             if callable(held) and held() is not None:  # a RooHistFunc's data: embedded here
                 self._embedded.setdefault(held().GetName(), held())
@@ -432,3 +412,10 @@ def _snapshot_clone(node: Any) -> Any:
 
 #: ``w->import(...)``: C++ spells ``Import`` as ROOT does; Python cannot name a method ``import``.
 setattr(RooWorkspace, "import", RooWorkspace.Import)
+
+
+def _named_originals(variables: Any) -> None:
+    """``RooFormula::changeDependents``: what a formula's variables are replaced with, when it is
+    copied, remember by what name it knew them."""
+    for one in variables:
+        one.setStringAttribute("origName", one.getStringAttribute("origName") or one.GetName())

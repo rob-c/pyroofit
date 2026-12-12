@@ -208,6 +208,7 @@ def lin_interp(params: Any, nominal: Any, ws: Any, systematics: list[Any], prefi
     interp = PiecewiseInterpolation(prefix, "", nominal, lows, highs, params)
     interp.setPositiveDefinite()
     interp.setAllInterpCodes(4)
+    interp.setBinIntegrator(obs)
     interp.setForceNumInt(True)
     ws.Import(interp, RooCmdArg("RecycleConflictNodes"))
     return ws.arg(prefix)

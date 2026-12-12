@@ -14,7 +14,6 @@ and the rest of the file is written.
 from __future__ import annotations
 
 import copy
-import sys
 from typing import Any
 
 from pyroofit.messages import ERROR, PROGRESS
@@ -22,13 +21,7 @@ from pyroofit.messages import ERROR, PROGRESS
 from .model import _hf
 from .systematics import HistFactoryError
 
-__all__ = ["not_written", "write_measurement"]
-
-
-def not_written(what: str, filename: str) -> None:
-    """The word, on the standard error, that ``what`` is not in ``filename``."""
-    sys.stderr.write(f"xrdroot: {what} is not written to {filename}: xrdroot does not write "
-                     "that class yet; the file holds the measurement's histograms\n")  # fmt: skip
+__all__ = ["write_measurement"]
 
 
 def _path(directory: Any) -> str:
