@@ -101,11 +101,6 @@ class RooAbsBinning:
         edges = self.array()
         return float(edges[index + 1] - edges[index])
 
-    def centres(self) -> np.ndarray[Any, Any]:
-        """Every bin's centre."""
-        edges = self.array()
-        return 0.5 * (edges[1:] + edges[:-1])
-
     def widths(self) -> np.ndarray[Any, Any]:
         """Every bin's width."""
         return np.diff(self.array())
