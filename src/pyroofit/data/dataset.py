@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from ..categories import RooAbsCategory
 from ..cmdargs import Commands, _warned_slices, commands
 from ..collections import RooArgSet, as_list
 from ..messages import ERROR, INFO, WARNING, log
@@ -58,18 +59,22 @@ def _observables_from(
         else RooRealVar(
             one, one, float(np.min(arrays[one])), float(np.max(arrays[one]))
         )
-        for one in (_name_of(one) for one in as_list(observables))
+        for one in as_list(observables)
     ]
 
 
-def _name_of(one: Any) -> str:
-    return one if isinstance(one, str) else str(one.GetName())
+def _held(one: Any, values: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    """Which of ``values`` the variable can hold: in its range, or one of its states."""
+    if isinstance(one, RooAbsCategory):
+        return np.isin(values, list(one.states().values()))
+    return np.asarray((values >= one.getMin()) & (values <= one.getMax()))
 
 
 class RooDataSet(RooAbsData):
     """Unbinned events, each with a value of every variable and, optionally, a weight."""
 
-    #: The title of the store it was read with, from a file - which names itself so.
+    #: The title of its store, where that is not its own: the one a file had it under, or that of
+    #: the dataset its events were imported from.
     _store_title: str | None = None
     #: The weight, and the squared weight, of the event loaded last.
     _loaded: tuple[float, float] = (1.0, 1.0)
@@ -117,6 +122,13 @@ class RooDataSet(RooAbsData):
     def _load(self, index: int) -> None:
         super()._load(index)
         self._loaded = (float(self.weights()[index]), float(self.weights_squared()[index]))
+        if self._weight_var is not None:
+            self._weight_var.load_value(self._loaded[0])
+
+    def _titled_after(self, source: Any) -> None:
+        """``RooVectorDataStore::loadValues`` names the store after the one it copied."""
+        title = getattr(source, "_store_title", None)
+        self._store_title = source.GetTitle() if title is None else title
 
     def weight(self) -> float:
         """The weight of the event loaded last: adding one loads its values, not its weight."""
@@ -136,7 +148,9 @@ class RooDataSet(RooAbsData):
         )
         columns = {one.GetName(): _column_of(source, one.GetName()) for one in self._vars}
         keep = np.ones(n, dtype=bool)
-        if not isinstance(source, RooAbsData):
+        if isinstance(source, RooAbsData):
+            self._titled_after(source)
+        else:
             keep = self._accommodated(columns, n)
         self._columns = {k: v[keep] for k, v in columns.items()}
         if weight:
@@ -195,30 +209,49 @@ class RooDataSet(RooAbsData):
     @classmethod
     def from_numpy(
         cls,
-        columns: dict[str, Any],
-        observables: Any = None,
-        name: str = "data",
-        title: str = "RooDataSet",
+        data: dict[str, Any],
+        variables: Any = None,
+        name: str | None = None,
+        title: str | None = None,
         weight_name: str | None = None,
         weight: Any = None,
     ) -> RooDataSet:
         """``RooDataSet::from_numpy``: a dataset built from columns held as numpy arrays.
 
-        The observables may be named (as ROOT's Python RooFit allows) or left out, in which
-        case one is made per column from that column's own range. A weight column, when named,
-        goes in through ``WeightVar`` so the dataset keeps its weights.
+        The variables may be named (as ROOT's Python RooFit allows) or left out, in which
+        case one is made per column from that column's own range. The weights are the column
+        ``weight_name`` names, unless they are given apart. Events one of the variables cannot
+        hold are left out, and counted in a warning.
         """
         from ..cmdargs import RooCmdArg
 
-        arrays = {key: np.asarray(value, dtype=np.float64) for key, value in columns.items()}
-        kept = _observables_from(arrays, observables)
+        arrays = {key: np.asarray(value, dtype=np.float64) for key, value in data.items()}
+        chosen = [one for one in _observables_from(arrays, variables)
+                  if one.GetName() != weight_name]  # fmt: skip
         extra = (RooCmdArg("WeightVar", weight_name),) if weight_name else ()
-        made = cls(name, title, kept, *extra)
-        made.add_columns(
-            {one.GetName(): arrays[one.GetName()] for one in kept},
-            None if weight is None else np.asarray(weight, dtype=np.float64),
-        )
+        made = cls(name or "", title or "", chosen, *extra)
+        made._take_columns(arrays, arrays.get(str(weight_name)) if weight is None else weight)
         return made
+
+    def _take_columns(self, arrays: dict[str, np.ndarray[Any, Any]], weights: Any) -> None:
+        """The events every variable can hold, and their weights, as all this dataset has."""
+        held = [_held(one, arrays[one.GetName()]) for one in self._vars]
+        keep = np.logical_and.reduce(held)
+        self._columns = {one.GetName(): arrays[one.GetName()][keep] for one in self._vars}
+        if weights is not None:
+            self._weights = np.asarray(weights, dtype=np.float64)[keep]
+        if not np.all(keep):
+            log(self, WARNING, "DataHandling", f"RooDataSet.from_numpy({self._name}) "
+                f"Ignored {int(np.sum(~keep))} out-of-range events")  # fmt: skip
+
+    @classmethod
+    def from_pandas(
+        cls, df: Any, variables: Any, name: str | None = None, title: str | None = None,
+        weight_name: str | None = None,
+    ) -> RooDataSet:  # fmt: skip
+        """``RooDataSet::from_pandas``: :meth:`from_numpy` of a frame's columns."""
+        columns = {str(key): df[key].to_numpy() for key in df.columns}
+        return cls.from_numpy(columns, variables, name, title, weight_name)
 
     def add(self, row: Any, weight: float = 1.0, weightError: float = 0.0) -> None:
         """One more event: the values ``row`` holds now, weighing ``weight`` if weights are kept."""
@@ -228,6 +261,8 @@ class RooDataSet(RooAbsData):
             value = (found if found is not None else one).stored_value()
             self._columns[one.GetName()] = np.append(self._columns[one.GetName()], value)
             one.load_value(value)
+            if found is not None and hasattr(found, "_asym"):  # the row's errors go with it
+                one._error, one._asym = found._error, found._asym
         if self._weight_var is not None:
             self._weights = np.append(self.weights()[: self.numEntries() - 1], float(weight))
         elif weight != 1.0 or weightError != 0.0:
@@ -305,8 +340,6 @@ class RooDataSet(RooAbsData):
         indices as integers, as PyROOT exports them - so a variable feeds
         ``np.mean`` and a category a plain ``np.histogram``.
         """
-        from ..categories import RooAbsCategory
-
         out: dict[str, Any] = {}
         for one in self._vars:
             column = np.asarray(self.column(one.GetName()))

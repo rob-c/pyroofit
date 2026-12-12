@@ -82,9 +82,10 @@ def _shown(pdf: Any, frame: Any, options: Any) -> list[Any]:
 
 def _box(pdf: Any, options: Any, params: int, lines: int) -> Any:
     """The empty box where ``Layout`` puts it, tall enough for its parameters and label lines."""
+    right, top = (0.99, 0.95) if "Layout" in options else (0.9, 0.9)  # Layout's own defaults
     xmin = float(options.get("Layout", 0, 0.65))
-    xmax = float(options.get("Layout", 1, 0.9))
-    ymax = int(float(options.get("Layout", 2, 0.9)) * 10000) / 10000.0
+    xmax = float(options.get("Layout", 1, right))
+    ymax = int(float(options.get("Layout", 2, top)) * 10000) / 10000.0
     box = PAVE[0](xmin, ymax, xmax, ymax - 0.06 * params - 0.06 * lines, "BRNDC")
     box.SetName(f"{pdf.GetName()}_paramBox")
     box.SetFillColor(0)
