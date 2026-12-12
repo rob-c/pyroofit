@@ -270,7 +270,7 @@ class RooJSONFactoryWSTool:
                 self.error(f"the document names {written.get('type')!r}, which is not one of "
                            f"{sorted(BUILDERS)}")  # fmt: skip
             made = builder(name, name, *self._arguments(builder, written))
-            self.ws.Import(made)
+            self.ws.Import(made, RecycleConflictNodes=True)
 
     def _arguments(self, builder: Any, written: dict[str, Any]) -> list[Any]:
         type_name = TYPES[builder.__name__][0]
