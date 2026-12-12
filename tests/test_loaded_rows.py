@@ -1,0 +1,78 @@
+"""Which event a dataset's variables are left on, as a ROOT 6.40.04 macro printed it."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from pyroofit.data.datahist import RooDataHist
+from pyroofit.data.dataset import RooDataSet
+from pyroofit.pdfs.basic import RooGaussian
+from pyroofit.variables import RooRealVar
+
+
+def row(data: Any) -> tuple[float, float, float]:
+    return (data.get()[0].getVal(), data.get()[1].getVal(), data.weight())
+
+
+@pytest.fixture
+def data() -> RooDataSet:
+    x, y = RooRealVar("x", "x", 0.0, -10.0, 10.0), RooRealVar("y", "y", 20.0, 0.0, 40.0)
+    w = RooRealVar("w", "w", 2.5, 0.0, 10.0)
+    made = RooDataSet("d", "d", [x, y, w], WeightVar="w")
+    assert row(made) == (0.0, 20.0, 2.5)  # an empty one's weight is its variable's value
+    for index in range(1, 5):
+        x.setVal(index)
+        y.setVal(10 + index)
+        made.add([x, y], 1.0 + index / 2)
+    return made
+
+
+def test_adding_an_event_loads_its_values_and_not_its_weight(data: RooDataSet) -> None:
+    assert row(data) == (4.0, 14.0, 2.5)
+    data.get(1)
+    assert row(data) == (2.0, 12.0, 2.0)
+    assert data.weightSquared() == 4.0
+
+
+def test_reducing_leaves_both_datasets_on_the_last_event_each_saw(data: RooDataSet) -> None:
+    assert row(data.reduce("x<3")) == (2.0, 12.0, 2.0)
+    assert row(data) == (4.0, 14.0, 3.0)
+
+
+def test_reducing_a_range_of_events_stops_at_its_last(data: RooDataSet) -> None:
+    assert row(data.reduce(EventRange=(0, 1))) == (1.0, 11.0, 1.5)
+    assert row(data) == (1.0, 11.0, 1.5)
+
+
+def test_reducing_to_nothing_keeps_the_event_that_was_loaded(data: RooDataSet) -> None:
+    data.get(1)
+    assert row(data.reduce("x>100")) == (2.0, 12.0, 2.0)
+    assert row(data) == (4.0, 14.0, 3.0)
+
+
+def test_importing_and_appending_leave_both_on_their_last_events(data: RooDataSet) -> None:
+    data.get(0)
+    made = RooDataSet("i", "i", list(data.get()), Import=data, WeightVar="w")
+    assert row(made)[:2] == (4.0, 14.0)
+    assert row(data) == (4.0, 14.0, 3.0)
+    data.get(0)
+    made.append(data)
+    assert row(made)[:2] == row(data)[:2] == (4.0, 14.0)
+
+
+def test_filling_a_binned_dataset_reads_the_events_to_their_end(data: RooDataSet) -> None:
+    data.get(0)
+    made = RooDataHist("h", "h", [data.get()[0]], data)
+    assert row(data) == (4.0, 14.0, 3.0)
+    made.get(0)
+    made.reduce("x>0")
+    assert made.get()[0].getVal() == pytest.approx(9.9)  # the last of a hundred bins
+
+
+def test_generated_variables_are_marked_as_copies_from_a_snapshot() -> None:
+    x = RooRealVar("x", "x", 0.0, -10.0, 10.0)
+    pdf = RooGaussian("g", "g", x, RooRealVar("m", "m", 0.0), RooRealVar("s", "s", 1.0))
+    assert pdf.generate([x], 3).get()[0].getAttribute("SnapShot_ExtRefClone")
+    assert not RooDataSet("d", "d", [x]).get()[0].getAttribute("SnapShot_ExtRefClone")

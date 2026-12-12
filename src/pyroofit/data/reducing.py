@@ -73,4 +73,6 @@ def reduced(data: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
     made._sumw2 = _part(data._sumw2, keep)
     if "Name" in options:
         made.SetName(str(options.get("Name")))
+    data._leave_at_last(options.get("EventRange", 1))
+    made._leave_at_last()
     return made

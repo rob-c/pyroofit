@@ -83,6 +83,8 @@ class Generator:
         from ..data.dataset import RooDataSet
 
         data = RooDataSet(name, f"Generated From {self.pdf.GetTitle()}", self.variables)
+        for one in data.get():  # made from the context's snapshot of them, which marks each
+            one.setAttribute("SnapShot_ExtRefClone")
         saved = self._saved()
         rows = self._rows(total)
         for one, value in saved:

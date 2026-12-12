@@ -128,6 +128,12 @@ class RooAbsData(RooPrintable):
         for one in self._vars:  # every variable has its column, as long as the dataset
             one.load_value(self._columns[one.GetName()][index])
 
+    def _leave_at_last(self, stop: Any = None) -> None:
+        """Load the last event before ``stop``, as reading them one by one leaves a dataset."""
+        last = min(self.numEntries(), self.numEntries() if stop is None else int(stop)) - 1
+        if last >= 0:
+            self._load(last)
+
     def weight(self) -> float:
         index = getattr(self, "_current", 0)
         return float(self.weights()[index]) if self.numEntries() else 1.0

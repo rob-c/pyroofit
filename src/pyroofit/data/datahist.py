@@ -366,6 +366,7 @@ class RooDataHist(RooAbsData):
         """Fill in a dataset's events, each weighing its weight."""
         columns = {one.GetName(): data.column(one.GetName()) for one in self._vars}
         self.add_arrays(columns, data.weights() if data.isWeighted() else None)
+        data._leave_at_last()
 
     def add_arrays(self, columns: dict[str, Any], weights: Any = None, sumw2: Any = None) -> None:
         """Fill in events given a column at a time, each weighing ``weights`` or one.
@@ -489,6 +490,7 @@ class RooDataHist(RooAbsData):
         weights: Any = self._weights[keep]
         columns = {one.GetName(): self.column(one.GetName())[keep] for one in made._vars}
         made.add_arrays(columns, weights, squares)
+        self._leave_at_last()
         if "Name" in options:
             made.SetName(str(options.get("Name")))
         return made

@@ -71,6 +71,8 @@ class RooDataSet(RooAbsData):
 
     #: The title of the store it was read with, from a file - which names itself so.
     _store_title: str | None = None
+    #: The weight, and the squared weight, of the event loaded last.
+    _loaded: tuple[float, float] = (1.0, 1.0)
 
     def __init__(self, name: Any = "", title: Any = "", *args: Any, **kwargs: Any) -> None:
         variables, rest = _split(args)
@@ -88,6 +90,8 @@ class RooDataSet(RooAbsData):
         if weight:
             self._weight_var = _weight_variable(chosen, weight)
             self._weights = np.zeros(0)
+            value = float(getattr(self._weight_var, "getVal", lambda: 1.0)())
+            self._loaded = (value, value * value)
         if "GlobalObservables" in options:
             self.setGlobalObservables(options.get("GlobalObservables"))
         if index is not None:
@@ -105,6 +109,21 @@ class RooDataSet(RooAbsData):
         cut, rng = options.get("Cut"), options.get("CutRange")
         if cut is not None or rng is not None:
             self._keep(self.mask(cut, rng))
+        if source is not None:
+            for one in (source, self):
+                if isinstance(one, RooAbsData):
+                    one._leave_at_last()
+
+    def _load(self, index: int) -> None:
+        super()._load(index)
+        self._loaded = (float(self.weights()[index]), float(self.weights_squared()[index]))
+
+    def weight(self) -> float:
+        """The weight of the event loaded last: adding one loads its values, not its weight."""
+        return self._loaded[0]
+
+    def weightSquared(self) -> float:
+        return self._loaded[1]
 
     # -- filling ------------------------------------------------------------------
 
@@ -208,6 +227,7 @@ class RooDataSet(RooAbsData):
             found = given.get(one.GetName())
             value = (found if found is not None else one).stored_value()
             self._columns[one.GetName()] = np.append(self._columns[one.GetName()], value)
+            one.load_value(value)
         if self._weight_var is not None:
             self._weights = np.append(self.weights()[: self.numEntries() - 1], float(weight))
         elif weight != 1.0 or weightError != 0.0:
@@ -268,6 +288,8 @@ class RooDataSet(RooAbsData):
             {one.GetName(): other.column(one.GetName()) for one in self._vars},
             other.weights() if self.isWeighted() else None,
         )
+        for one in (other, self):
+            one._leave_at_last()
 
     def reduce(self, *args: Any, **kwargs: Any) -> Any:
         """A new dataset of fewer variables (``SelectVars``), events (``Cut``, ``CutRange``,
