@@ -164,6 +164,14 @@ class RooRangeBinning(RooUniformBinning):
         super().__init__(low, high, 1, name)
 
 
+def _boundaries(numbers: list[Any]) -> list[float]:
+    """The boundaries ``RooBinning(nbins, boundaries)`` is given, or the two ends - the whole
+    line's, for want of them."""
+    if len(numbers) == 2 and hasattr(numbers[1], "__getitem__"):
+        return [float(numbers[1][i]) for i in range(int(numbers[0]) + 1)]
+    return (numbers + [-math.inf, math.inf][len(numbers) :])[:2]
+
+
 class RooBinning(RooAbsBinning):
     """Boundaries of any spacing, added one at a time or a uniform run at a time."""
 
@@ -178,9 +186,12 @@ class RooBinning(RooAbsBinning):
             self._uniform = False
             self.addUniform(*numbers)
             return
-        low, high = (numbers + [-math.inf, math.inf][len(numbers) :])[:2]
+        given = _boundaries(numbers)
+        low, high = given[:: len(given) - 1]
         super().__init__(low, high, name)
         self._uniform = False
+        for edge in given[-2:0:-1]:
+            self.addBoundary(edge)
 
     def addBoundary(self, boundary: float) -> bool:
         self._edges.append(float(boundary))

@@ -26,7 +26,7 @@ from ..messages import ERROR, INFO, log
 from ..persisting import Written
 from ..printing import RooPrintable, address, g
 
-__all__ = ["AXIS", "Axis", "RooPlot", "make_frame", "set_axis", "set_drawer"]
+__all__ = ["AXIS", "Axis", "RooPlot", "make_frame", "set_axis", "set_drawer", "set_style"]
 
 #: ``TH1::kNoStats`` and ``TH1::kNoTitle``' neighbour: a frame never has a stats box.
 NO_STATS = 1 << 9
@@ -70,6 +70,15 @@ AXIS: list[Callable[[dict[str, Any], Any], Any]] = [Axis]
 
 def set_axis(fn: Callable[[dict[str, Any], Any], Any]) -> None:
     AXIS[0] = fn
+
+
+#: What a frame's histogram is put in the style of the session with, as ``TH1``'s constructor
+#: does it: the pyroot layer puts ``gStyle``'s dressing here.
+STYLE: list[Callable[[Any], Any]] = [lambda made: made]
+
+
+def set_style(fn: Callable[[Any], Any]) -> None:
+    STYLE[0] = fn
 
 
 def _finite_limits(var: Any) -> None:
@@ -122,9 +131,9 @@ class RooPlot(RooPrintable, Written):
             return
         var, low, high, bins = args
         self.var = var
-        self.hist = Histogram.book(
+        self.hist = STYLE[0](Histogram.book(
             f"frame_{var.GetName()}_{address(self)[2:]}", (int(bins), float(low), float(high))
-        )
+        ))
         th1 = self.hist.members["TH1"]
         th1["fBits"] = NO_STATS
         th1["fXaxis"]["TNamed"]["fTitle"] = var.getTitle(True)
@@ -134,9 +143,9 @@ class RooPlot(RooPrintable, Written):
     def _init_plain(self, xmin: float, xmax: float, bins: int = 100) -> None:
         """``RooPlot(xmin, xmax[, nBins])``: the frame without a plot variable, ``A RooPlot``."""
         self.var = None
-        self.hist = Histogram.book(
+        self.hist = STYLE[0](Histogram.book(
             f"frame_{address(self)[2:]}", (int(bins), float(xmin), float(xmax))
-        )
+        ))
         self.hist.members["TH1"]["fBits"] = NO_STATS
         self.SetTitle("A RooPlot")
         self._finish(float(xmin), float(xmax), int(bins))
