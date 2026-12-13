@@ -66,6 +66,12 @@ class RooFormulaVar(RooAbsReal):
     def dependents_list(self) -> list[Any]:
         return list(self.actual)
 
+    def bin_boundaries(self, name: str) -> Any:
+        """``binBoundaries``: the first input's that has any."""
+        from .pdfs.histfactory import _boundaries_of
+
+        return _boundaries_of(self.actual, name)
+
     def state_word(self) -> str:
         return "Clean"
 
@@ -80,6 +86,15 @@ class NormalisedOver(RooAbsReal):
 
     def compute(self, ctx: Context) -> Any:
         return self._func.value(ctx, self._nset, self._rng)
+
+    def getIntegratorConfig(self) -> Any:
+        """The function's own: it is the one that was told how it is to be integrated."""
+        return self._func.getIntegratorConfig()
+
+    def bin_boundaries(self, name: str) -> Any:
+        from .pdfs.histfactory import _boundaries_of
+
+        return _boundaries_of([self._func], name)
 
 
 class RooPolyVar(RooAbsReal):

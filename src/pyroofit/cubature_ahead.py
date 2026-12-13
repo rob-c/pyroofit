@@ -20,6 +20,7 @@ import heapq
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from . import cubature as c
 
@@ -46,14 +47,17 @@ def _running(values: Any) -> Any:
 
 
 def _measures(values: Any, widths: Any) -> list[Measured]:
-    """:func:`~.cubature._sums` and ``_estimates`` of many boxes: the same sums in the same order,
+    """:func:`~.cubature._sums` and ``weighed`` of many boxes: the same sums in the same order,
     each of them a column of NumPy's."""
     n = widths.shape[1]
     sum1 = values[:, 0]
     sum2, sum3, axis = _along_axes(values, sum1, n)
     pairs = 1 + 4 * n + 2 * n * (n - 1)
     sum4, sum5 = _running(values[:, 1 + 4 * n : pairs]), _running(values[:, pairs:])
-    value, error = _estimates((sum1, sum2, sum3, sum4, sum5), n, widths)
+    volume: Any = 2.0**n
+    for half in widths.T:
+        volume = volume * half
+    value, error = c.weighed((sum1, sum2, sum3, sum4, sum5), n, volume)
     zero = (sum1 == 0) & (sum2 == 0) & (sum3 == 0) & (sum4 == 0) & (sum5 == 0)
     columns = (value.tolist(), error.tolist(), axis.tolist(), zero.tolist())
     return list(zip(*columns, strict=True))
@@ -67,24 +71,10 @@ def _along_axes(values: Any, sum1: Any, n: int) -> tuple[Any, Any, Any]:
         f2 = values[:, 1 + 4 * j] + values[:, 2 + 4 * j]
         f3 = values[:, 3 + 4 * j] + values[:, 4 + 4 * j]
         sum2, sum3 = sum2 + f2, sum3 + f3
-        dif = np.abs(7 * f2 - f3 - 12 * sum1)
+        dif = np.abs(fmuladd(-12.0, sum1, fmuladd(7.0, f2, -f3)))
         worst = dif >= difmax
         difmax, axis = np.where(worst, dif, difmax), np.where(worst, j + 1, axis)
     return sum2, sum3, axis
-
-
-def _estimates(sums: tuple[Any, ...], n: int, widths: Any) -> tuple[Any, Any]:
-    sum1, sum2, sum3, sum4, sum5 = sums
-    volume: Any = 2.0**n
-    for half in widths.T:
-        volume = volume * half
-    i = n - 2
-    lower = volume * (
-        c.WPN1[i] * sum1 + c.WP2 * sum2 + c.WPN3[i] * sum3 + c.WP4 * sum4
-    )  # fmt: skip
-    value = c.WN1[i] * sum1 + c.W2 * sum2 + c.WN3[i] * sum3 + c.W4 * sum4
-    value = (value + c.WN5[i] * sum5) * volume
-    return value, np.abs(value - lower)
 
 
 def _roomier(array: Any, rows: int) -> Any:
@@ -126,9 +116,12 @@ class _Tree:
                 self._points = _roomier(self._points, 2 * self._placed)
                 self._widths = _roomier(self._widths, 2 * self._placed)
             centres, widths = (np.array(column) for column in zip(*new, strict=True))
-            self._points[first : self._placed] = (
-                centres[:, None, :] + self.nodes[None, :, :] * widths[:, None, :]
-            )
+            points = centres[:, None, :] + self.nodes[None, :, :] * widths[:, None, :]
+            for j in range(widths.shape[1]):  # the near nodes, which ROOT's one expression makes
+                near = np.array([[-c.XL2, c.XL2]])
+                at = fmuladd(near, widths[:, j, None], centres[:, j, None])
+                points[:, 1 + 4 * j : 3 + 4 * j, j] = at
+            self._points[first : self._placed] = points
             self._widths[first : self._placed] = widths
         return self._points[boxes].reshape(-1, self._widths.shape[1]), self._widths[boxes]
 

@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 __all__ = [
     "MAX_EVAL_2D",
@@ -134,8 +135,8 @@ def _axis_points(ctr: list[float], width: list[float]) -> list[list[float]]:
     """The four nodes on each axis, at lambda 2 then lambda 4, below the centre then above it."""
     points = []
     for j, (centre, half) in enumerate(zip(ctr, width, strict=False)):
-        near, far = XL2 * half, XL4 * half
-        for coordinate in (centre - near, centre + near, centre - far, centre + far):
+        near, far = [fmuladd(node, half, centre) for node in (-XL2, XL2)], XL4 * half
+        for coordinate in (*near, centre - far, centre + far):
             point = list(ctr)
             point[j] = coordinate
             points.append(point)
@@ -232,7 +233,7 @@ def _sums(values: list[float], n: int) -> _Sums:
         f2, f3 = a + b, c + d
         sum2 += f2
         sum3 += f3
-        dif = abs(7 * f2 - f3 - 12 * sum1)
+        dif = abs(fmuladd(-12.0, sum1, fmuladd(7.0, f2, -f3)))
         if dif >= difmax:
             difmax, axis = dif, j + 1
     pairs = 1 + 4 * n + 2 * n * (n - 1)
@@ -240,18 +241,30 @@ def _sums(values: list[float], n: int) -> _Sums:
     return _Sums(sum1, sum2, sum3, sum4, _running_sum(values[pairs:]), axis)
 
 
+def weighed(sums: tuple[Any, ...], n: int, volume: Any) -> tuple[Any, Any]:
+    """The degree-seven value of a box - or of many, given columns - and its error.
+
+    Each rule is one expression in ROOT, whose products its compiler fuses with the additions
+    where the machine can. In a box the rule is exact in, the error is that rounding and nothing
+    else, and it decides which box is cut next: the evaluations run out somewhere else, and the
+    integral is another number, unless it is rounded the same.
+    """
+    sum1, sum2, sum3, sum4, sum5 = sums
+    i = n - 2
+    lower = fmuladd(WPN1[i], sum1, WP2 * sum2)
+    lower = volume * fmuladd(WP4, sum4, fmuladd(WPN3[i], sum3, lower))
+    value = fmuladd(WN3[i], sum3, fmuladd(WN1[i], sum1, W2 * sum2))
+    value = fmuladd(WN5[i], sum5, fmuladd(W4, sum4, value)) * volume
+    return value, abs(value - lower)
+
+
 def _estimates(sums: _Sums, n: int, width: list[float]) -> tuple[float, float]:
     """The box's degree-seven value and its error, the gap to the degree-five value."""
     rgnvol = 2.0**n
     for half in width:
         rgnvol *= half
-    i = n - 2
-    rgncmp = rgnvol * (
-        WPN1[i] * sums.sum1 + WP2 * sums.sum2 + WPN3[i] * sums.sum3 + WP4 * sums.sum4
-    )
-    rgnval = WN1[i] * sums.sum1 + W2 * sums.sum2 + WN3[i] * sums.sum3 + W4 * sums.sum4
-    rgnval = (rgnval + WN5[i] * sums.sum5) * rgnvol
-    return rgnval, abs(rgnval - rgncmp)
+    rgnval, rgnerr = weighed((sums.sum1, sums.sum2, sums.sum3, sums.sum4, sums.sum5), n, rgnvol)
+    return float(rgnval), float(rgnerr)
 
 
 @dataclass
