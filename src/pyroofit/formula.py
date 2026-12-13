@@ -100,9 +100,9 @@ class RooFormula:
         found = self._compiled(values)
         return found if np.ndim(found) else float(found)
 
+    def numbered(self) -> str:
+        """``formulaString()``: the formula RooFit compiles, its variables ``x[0]``, ``x[1]``."""
+        return ALIAS.sub(r"x[\1]", self.text)
+
     def GetTitle(self) -> str:
         return self.expression
-
-    def numbered(self) -> str:
-        """The formula as ``TFormula`` has it: ``x[i]`` for the ``i``-th variable given."""
-        return ALIAS.sub(r"x[\1]", self.text)

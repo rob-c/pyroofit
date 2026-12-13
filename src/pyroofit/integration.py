@@ -258,12 +258,15 @@ def announce(func: Any, names: frozenset[str], rng: Any = None, label: str | Non
     when a fit first evaluates its likelihood. The callers here say when;
     this says what. A density that normalises itself through a cache of its
     own (``normalised_by_cache``) makes no integral to normalise a copy for
-    generating or plotting - ``normalising`` - and says nothing then.
+    generating or plotting - ``normalising`` - and says nothing then; one whose
+    value is already a density (``announces_no_integral``) makes none at all.
     ``inner`` is for a caller that knows the integrals the copy is made of are
     announced elsewhere: a product's generation context announces each
     factor's own.
     """
     if normalising and getattr(func, "normalised_by_cache", False):
+        return
+    if getattr(func, "announces_no_integral", False):
         return
     told = getattr(func, "announce_inner", None)
     if told is not None and inner and told(frozenset(names), rng):

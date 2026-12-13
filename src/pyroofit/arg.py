@@ -147,8 +147,7 @@ def _copy_constructing(init: Any) -> Any:
             init(self, *args, **kwargs)
             return
         self.__dict__.update(args[0].clone(args[1] if len(args) == 2 else None).__dict__)
-        self._serial = next(_SERIALS)
-        _LIVE[self._serial] = self
+        self._alive()
 
     return made
 
@@ -165,13 +164,17 @@ class RooAbsArg(RooPrintable, Written):
             cls.__init__ = _copy_constructing(cls.__dict__["__init__"])  # type: ignore[method-assign]
 
     def __init__(self, name: Any = "", title: Any = "") -> None:
-        self._serial = next(_SERIALS)  # the order objects are made in: a Python set's order
-        _LIVE[self._serial] = self
+        self._alive()
         self._name = str(name)
         self._title = str(title) if title is not None else ""
         self._proxies: list[Proxy] = []
         self._attributes: set[str] = set()
         self._strings: dict[str, str] = {}
+
+    def _alive(self) -> None:
+        """Number this node as the latest made, and keep where it can be found while it lives."""
+        self._serial = next(_SERIALS)
+        _LIVE[self._serial] = self
 
     # -- TObject ------------------------------------------------------------------
 
@@ -475,6 +478,31 @@ class RooAbsArg(RooPrintable, Written):
         wanted = name if isinstance(name, str) else name.GetName()
         return next((one for one in self.servers() if one.GetName() == wanted), None)
 
+    def redirectServers(
+        self, given: Any, mustReplaceAll: bool = False, nameChange: bool = False
+    ) -> bool:
+        """Take for each input the argument of its name in ``given`` - or, with ``nameChange``,
+        the one made to stand for it - and say whether one that had to be replaced was not."""
+        from .customizer import redirect, redirect_by
+
+        named = {one.GetName(): one for one in as_list(given)}
+        before = self.servers()
+        if nameChange:
+            redirect(self, list(named.values()))
+        else:
+            redirect_by(self, lambda one: named.get(one.GetName(), one))
+        after = {id(one) for one in self.servers()}
+        left = [one for one in before if id(one) in after and one is not named.get(one.GetName())]
+        return bool(mustReplaceAll and left)
+
+    def recursiveRedirectServers(
+        self, given: Any, mustReplaceAll: bool = False, nameChange: bool = False
+    ) -> bool:
+        """:meth:`redirectServers` of this node and of everything it is made of."""
+        nodes = [node for node in self._walk() if not node.isFundamental()]
+        found = [node.redirectServers(given, mustReplaceAll, nameChange) for node in nodes]
+        return any(found)
+
     # -- attributes ---------------------------------------------------------------
 
     def setAttribute(self, name: str, value: bool = True) -> None:
@@ -512,6 +540,7 @@ class RooAbsArg(RooPrintable, Written):
     def clone(self, newname: Any = None) -> Any:
         """A copy of this node sharing its inputs, as ``RooAbsArg::clone`` makes one."""
         made = copy.copy(self)
+        made._alive()  # a client of the inputs it shares, in its own right
         made._proxies = [Proxy(p.name, p.target, p.many, p.shape) for p in self._proxies]
         made._attributes = set(self._attributes)
         made._strings = dict(self._strings)
@@ -530,6 +559,7 @@ class RooAbsArg(RooPrintable, Written):
         memo[id(self)] = made  # before its inputs: a node may be reached again through them
         self._copied_links(made)
         made.__dict__.update(copy.deepcopy(self.__dict__, memo))
+        made._alive()
         made._copy_constructed()
         return made
 

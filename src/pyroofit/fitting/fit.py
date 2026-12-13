@@ -205,6 +205,7 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
     observed = frozenset(one.GetName() for one in pdf.getObservables(data))
     constraints, constrained, global_values = _constraints(pdf, data, options)
     fitted = copies.copies_of(pdf, "fit", observed)
+    _made_for_fit(pdf)
     log(
         pdf,
         INFO,
@@ -212,10 +213,7 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
         f"RooAbsPdf::fitTo({normalized}) fixing normalization set for "
         "coefficient determination to observables in data",
     )
-    penalty = float(pdf.getCorrection())
-    if penalty > 0:
-        log(pdf, INFO, "Fitting", "[FitHelpers] Detected correction term from "
-            "RooAbsPdf::getCorrection(). Adding penalty to NLL.")  # fmt: skip
+    penalty = _penalty(pdf)
     _say_library(pdf)
     offset = _offset_mode(options.get("Offset", 0, False))
     nll = RooNLLVar(
@@ -237,6 +235,22 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
     elapsed = (time.perf_counter() - started) * 1000
     log(pdf, INFO, "Fitting", f"Creation of NLL object took {elapsed:g} ms")
     return nll
+
+
+def _made_for_fit(pdf: Any) -> None:
+    """The fit's copy of the density made: nodes that have a word to say of one, say it."""
+    for node in pdf._walk():
+        if hasattr(node, "made_for_fit"):
+            node.made_for_fit()
+
+
+def _penalty(pdf: Any) -> float:
+    """``getCorrection()``: what a choice among densities adds for its own parameters."""
+    penalty = float(pdf.getCorrection())
+    if penalty > 0:
+        log(pdf, INFO, "Fitting", "[FitHelpers] Detected correction term from "
+            "RooAbsPdf::getCorrection(). Adding penalty to NLL.")  # fmt: skip
+    return penalty
 
 
 def _offset_mode(given: Any) -> str:

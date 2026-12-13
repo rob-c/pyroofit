@@ -16,12 +16,22 @@ sees the difference; and the sums are rounded as the machine's compiler rounds t
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
 from pymaths import contraction
 
 __all__ = ["RooAbsBinning", "RooBinning", "RooRangeBinning", "RooUniformBinning"]
+
+
+@lru_cache(maxsize=256)
+def _kept_edges(low: float, high: float, bins: int) -> np.ndarray[Any, Any]:
+    """:func:`_uniform_edges`, kept for the next time: a binned density asks for the same few
+    axes' at every one of its evaluations."""
+    edges = _uniform_edges(low, high, bins)
+    edges.flags.writeable = False
+    return edges
 
 
 def _uniform_edges(low: float, high: float, bins: int) -> np.ndarray[Any, Any]:
@@ -78,7 +88,7 @@ class RooAbsBinning:
     def array(self) -> np.ndarray[Any, Any]:
         """Every boundary, from the lowest to the highest."""
         if self._uniform:
-            return _uniform_edges(self._low, self._high, self._bins)
+            return _kept_edges(self._low, self._high, self._bins).copy()
         inside = sorted({self._low, self._high, *self._edges})
         return np.asarray(inside, dtype=np.float64)
 
@@ -109,9 +119,24 @@ class RooAbsBinning:
         return (self._high - self._low) / self.numBins()
 
     def binNumber(self, x: float) -> int:
-        edges = self.array()
-        found = int(np.searchsorted(edges, x, side="right")) - 1
-        return min(max(found, 0), len(edges) - 2)
+        return int(self.binNumbers(x))
+
+    def binNumbers(self, x: Any) -> Any:
+        """The bin of each value, the first or the last for one outside the range.
+
+        RooFit finds it among boundaries of any spacing by looking, and among evenly spaced ones
+        by arithmetic, which can round a value on a boundary into the bin on its other side. A
+        class with boundaries of its own, whatever it says of them, has them looked at.
+        """
+        values = np.asarray(x, dtype=np.float64)
+        if self.isUniform() and type(self).array in (RooAbsBinning.array, RooParamBinning.array):
+            low, high = float(self.lowBound()), float(self.highBound())
+            with np.errstate(divide="ignore", invalid="ignore"):
+                found = np.trunc((values - low) * np.divide(1.0, (high - low) / self._bins))
+            found = np.where(values >= high, self._bins - 1.0, np.nan_to_num(found))
+        else:
+            found = np.searchsorted(self.array(), values, side="right") - 1
+        return np.clip(found, 0, self.numBins() - 1).astype(np.int64)
 
     def clone(self, name: Any = None) -> Any:
         import copy
@@ -274,7 +299,7 @@ class RooParamBinning(RooUniformBinning):
         )
 
     def array(self) -> np.ndarray[Any, Any]:
-        return _uniform_edges(float(self.lowBound()), float(self.highBound()), self._bins)
+        return _kept_edges(float(self.lowBound()), float(self.highBound()), self._bins).copy()
 
     def clone(self, name: Any = None) -> Any:
         return RooParamBinning(

@@ -14,7 +14,7 @@ from pyroofit import errors
 from pyroofit.binning import RooUniformBinning
 from pyroofit.collections import RooArgSet
 from pyroofit.data.datahist import RooDataHist
-from pyroofit.pdfs.basic import RooGaussian
+from pyroofit.pdfs.basic import RooGaussian, RooUniform
 from pyroofit.pdfs.generic import RooGenericPdf
 from pyroofit.pdfs.histpdf import RooHistPdf
 from pyroofit.pdfs.momentmorph import KEPT, RooMomentMorphFuncND
@@ -280,12 +280,115 @@ def test_a_density_in_two_observables_is_normalised_over_one_at_each_value_of_th
     assert made._morphs == {}  # what depends on y is not kept
 
 
-def test_a_cell_with_a_corner_the_grid_has_no_function_for_is_refused(model: Model) -> None:
-    grid = Morph.Grid2(RooUniformBinning(0, 2, 2))
-    grid.addPdf(model.inputs[0], 0)
-    grid.addPdf(model.inputs[1], 1)
-    made = Morph("f", "f", [model.m], [model.x], grid, Morph.Linear)
-    assert made.getVal() == close(0.9570537268585)
-    model.m.setVal(1.6)
-    with pytest.raises(ValueError, match="no function at the corner"):
-        made.getVal()
+def test_a_corner_the_grid_has_no_function_for_is_the_last_one_found_there() -> None:
+    """ROOT 6.40.04's numbers: the same parameters give another value once they have been in
+    another cell, and a copy starts again from the first function."""
+    x, m, n = (RooRealVar(*one) for one in (("x", "x", 1, -5, 15), ("m", "m", 0.2, 0, 4),
+                                            ("n", "n", 0.3, 0, 4)))  # fmt: skip
+    shapes = ((1.0, 1.0), (2.0, 1.5), (4.0, 2.0), (7.0, 2.5))
+    grid = Morph.Grid2(RooUniformBinning(0, 2, 2), RooUniformBinning(0, 2, 2))
+    inputs = [RooGaussian(f"g{i}", "", x, *shape) for i, shape in enumerate(shapes)]
+    for i, one in enumerate(inputs):
+        grid.addPdf(one, i % 2, i // 2)
+    made = Morph("f", "f", [m, n], [x], grid, Morph.Linear)
+    made.setPdfMode(True)
+    over = RooArgSet(x)
+    for at, wanted in [
+        ((1.25, 0.5), 0.073995398194), ((0.5, 0.5), 0.0821647590234),
+        ((1.25, 0.5), 0.0431186137618), ((0.5, 1.75), 0.0114178263982),
+        ((1.5, 1.5), 0.00896397871917), ((3.0, 3.0), 0.00896397871917),
+        ((0.2, 0.3), 0.194959420419), ((3.0, 3.0), 0.000368778681301),
+    ]:  # fmt: skip
+        m.setVal(at[0])
+        n.setVal(at[1])
+        assert [made.getVal(over), made.getVal(over)] == [pytest.approx(wanted, rel=1e-9)] * 2
+    m.setVal(1.25)
+    n.setVal(0.5)
+    assert made.clone("g").getVal(over) == pytest.approx(0.073995398194, rel=1e-9)
+
+
+def said(capsys: Any) -> list[str]:
+    """The integrals and the errors announced since last asked, by what each is about."""
+    lines = capsys.readouterr().out.splitlines()
+    return [line.split("(", 1)[1].split(")")[0] for line in lines if line.startswith("[#")]
+
+
+def test_a_morph_says_what_it_makes_the_first_time_and_no_more(model: Model, capsys: Any) -> None:
+    """In ROOT's order: the means as they are made, the widths, and each offset with no fraction
+    set yet, which is no number."""
+    made = model.morph(Morph.Linear)
+    made.getVal()
+    first = [f"g{n}_MOMENT_{order}_x_product_Int[x]" for order in ("1", "2C") for n in range(3)]
+    assert said(capsys) == [*first, "f_offset_0_0", "f_offset_1_0", "f_offset_2_0"]
+    model.m.setVal(1.2)
+    made.getVal()
+    assert said(capsys) == []
+    made.cloneTree().getVal()
+    assert len(said(capsys)) == 9
+
+
+def test_an_offset_before_there_are_fractions_is_reported_as_root_reports_it(capsys: Any) -> None:
+    x, mu = RooRealVar("x", "x", -5, 15), RooRealVar("mu", "mu", 2.5, 0, 4)
+    shapes = [RooGaussian(f"g{n}", "", x, float(n), 1.5) for n in range(2)]
+    Morph("morph", "", mu, [x], shapes, [0.0, 4.0], Morph.Linear).getVal()
+    out = capsys.readouterr().out
+    assert (
+        "[#0] ERROR:Eval -- RooAbsReal::logEvalError(morph_offset_0_0) evaluation error, \n"
+        " origin       : RooFormulaVar::morph_offset_0_0[ actualVars=(g0_MOMENT_1_x,morph_pos_0,"
+        'morph_slope_0_0) formula="x[0]-(x[1]*x[2])" ]\n'
+        " message      : function value is NAN\n"
+        " server values: actualVars=(g0_MOMENT_1_x = 0.00231436,morph_pos_0 = 0,"
+        "morph_slope_0_0 = inf)\n"
+    ) in out
+
+
+def test_a_morph_that_moves_nothing_or_is_a_density_has_no_such_offsets(
+    model: Model, capsys: Any
+) -> None:
+    still = model.morph(Morph.NonLinear)
+    still.useHorizontalMorphing(False)
+    still.getVal()
+    assert said(capsys) == []
+    density = model.morph(Morph.Linear)
+    density.setPdfMode()
+    density.getVal()
+    assert len(said(capsys)) == 6
+
+
+def test_a_likelihood_makes_the_moved_functions_before_it_says_anything(
+    model: Model, capsys: Any
+) -> None:
+    density = RooWrapperPdf("w", "w", model.morph(Morph.Linear), True)
+    data = RooUniform("u", "u", model.x).generate(RooArgSet(model.x), 5)
+    capsys.readouterr()
+    density.createNLL(data)
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("[#")]
+    # RooFit names its CPU library only once in a process, whichever test asks first
+    after = [line for line in lines[9:] if "CPU library" not in line]
+    assert len(after) == 2
+    assert "fixing normalization set" in after[0]
+    assert "Creation of NLL object took" in after[1]
+
+
+def test_the_moments_of_two_observables_name_the_set_they_are_over(
+    model: Model, capsys: Any
+) -> None:
+    y = RooRealVar("y", "y", 0.5, -8, 8)
+    both = RooProdPdf("p", "p", model.inputs[0], RooGaussian("a", "a", y, 0.0, 1.0))
+    both.mean(model.x, [model.x, y]).getVal()
+    assert said(capsys) == ["p_MOMENT_1_x_product_Int[x,y]_Norm[x,y]"]
+
+
+def test_a_moment_is_integrated_again_only_when_what_it_depends_on_has_moved() -> None:
+    x, s = RooRealVar("x", "x", 1, -5, 5), RooRealVar("s", "s", 1.5, 0.1, 9)
+    f = RooGenericPdf("f", "exp(-0.5*x*x/s/s)+0.01*x", [x, s])
+    width = f.sigma(x)
+    before = width.getVal()
+    kept = width._last
+    x.setVal(2.0)
+    assert width.getVal() == before
+    assert width._last is kept
+    s.setVal(1.0)
+    assert width.getVal() < before
+    column = width.compute({"s": np.array([1.0, 1.5])})
+    assert column == pytest.approx([width.getVal(), before], rel=1e-9)

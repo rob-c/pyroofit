@@ -13,11 +13,12 @@ from typing import Any
 
 import numpy as np
 
+from .arg import integral_key
 from .collections import as_list
-from .functions import RooFormulaVar, RooProduct
+from .functions import NormalisedOver, RooFormulaVar, RooProduct
 from .numintconfig import by_bins
 from .printing import g
-from .real import Context, RooAbsReal
+from .real import Context, RooAbsReal, names_in
 
 __all__ = ["RooAbsMoment", "RooFirstMoment", "RooMoment", "RooSecondMoment", "make_moment"]
 
@@ -34,6 +35,7 @@ class RooAbsMoment(RooAbsReal):
         self.order, self.root = int(order), bool(root)
         self._nset = as_list(nset)
         self._mean: Any = None
+        self._begin()
         self._names = frozenset([x.GetName(), *(one.GetName() for one in self._nset)])
 
     def mean(self, *_: Any) -> Any:
@@ -44,12 +46,58 @@ class RooAbsMoment(RooAbsReal):
         self._mean = make_moment(self.func, self.x, self._nset or None, 1)
         return self._mean
 
+    def _begin(self) -> None:
+        """Nothing integrated yet, as of a moment just made or just copied."""
+        self._last: tuple[Any, Any] = (None, None)
+        self._announced = False
+        self._scaled: Any = None
+
+    def _copy_constructed(self) -> None:
+        self._begin()
+
     def _ratio(self, weighted: Any, ctx: Context) -> Any:
-        """The integral of ``weighted`` over the function's own."""
+        """The integral of ``weighted`` over the function's own, made again only when something
+        it depends on has moved: a morph of fixed shapes asks for it at every step of a fit."""
         if self.func.isBinnedDistribution(self._names):
             by_bins(weighted, 1, 2, 3)
-        own = self.func.integrate(self._names, ctx)
-        return weighted.integrate(self._names, ctx) / own
+        key = integral_key(self.func, self._names, ctx, None)
+        if key is not None and key == self._last[0]:
+            return self._last[1]
+        found = self._integral(self._normalised(weighted), ctx) / self._own(weighted, ctx)
+        self._last, self._announced = (key, found), True
+        return found
+
+    def _normalised(self, weighted: Any) -> Any:
+        """``weighted`` with the density in it normalised, as ``RooRealIntegral`` has it given a
+        set - if it is integrated numerically, and the scale can tell: a cubature that runs out
+        of evaluations does so in other places when its errors, mere rounding, are others."""
+        from .integration import closed_names
+
+        if not self._nset or closed_names(weighted, self._names, None):
+            return weighted
+        if self._scaled is None:
+            self._scaled = NormalisedOver(weighted, names_in(self._nset))
+        return self._scaled
+
+    def _own(self, weighted: Any, ctx: Context) -> Any:
+        """The function's own integral, on the scale of the other."""
+        self._announce(self.func)
+        if self._normalised(weighted) is weighted:
+            return self.func.integrate(self._names, ctx)
+        return self.func.fraction(self._names, ctx, names_in(self._nset), None)
+
+    def _integral(self, func: Any, ctx: Context) -> Any:
+        self._announce(func)
+        return func.integrate(self._names, ctx)
+
+    def _announce(self, func: Any) -> None:
+        """``RooRealIntegral``'s word on one of the two, the first time it is made."""
+        from .integration import announce
+
+        if not self._announced:
+            over = ",".join(one.GetName() for one in self._nset)
+            label = f"{func.GetName()}_Int[{over}]_Norm[{over}]" if over else None
+            announce(func, self._names, label=label)
 
 
 class RooFirstMoment(RooAbsMoment):

@@ -45,6 +45,11 @@ class RooWrapperPdf(RooAbsPdf):
             return self.func.value_over(ctx, nset, rng)
         return super().value(ctx, nset, rng)
 
+    @property
+    def announces_no_integral(self) -> bool:
+        """One that is already normalised is divided by no integral, and so makes none."""
+        return self._self_normalized
+
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         """Whatever the wrapped function integrates in closed form: wrapping changes no variable."""
         return frozenset(self.func.analytic_names(names, rng))

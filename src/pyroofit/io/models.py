@@ -127,8 +127,10 @@ def _formula_var(builder: Builder, record: Streamed) -> Any:
             "Reading RooFormulaVar per-observable binnings is not implemented. "
             "Use a workspace holding a formula without its own binnings instead of losing them."
         )
-    return RooFormulaVar(name_of(record), title_of(record), str(record.get("_formExpr") or ""),
-                         builder.listed(record, "_actualVars")).as_written()  # fmt: skip
+    made = RooFormulaVar(name_of(record), title_of(record), str(record.get("_formExpr") or ""),
+                         builder.listed(record, "_actualVars"))  # fmt: skip
+    made.redirected()  # shown as it was written, its formula not compiled yet
+    return made
 
 
 @maker("RooWrapperPdf")

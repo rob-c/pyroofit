@@ -238,7 +238,8 @@ def _add_curve(
     def curve_at(xs: Any) -> Any:
         ctx = {name: np.asarray(xs, dtype=np.float64)}
         if not nset:
-            return func.compute(ctx) * np.ones(len(xs)) * scale
+            over = None if func.InheritsFrom("RooAbsPdf") else frozenset({name})
+            return func.value(ctx, over) * np.ones(len(xs)) * scale
         if seen is not None and seen.averaged:
             return seen.average(projection, ctx) * scale
         return projection(ctx) * scale

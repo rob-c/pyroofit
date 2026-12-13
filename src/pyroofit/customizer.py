@@ -11,13 +11,14 @@ attribute; xrdroot sets and reads the same one.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from .arg import graph_changed
 from .collections import RooArgList
 from .messages import ERROR, INFO, WARNING, log
 
-__all__ = ["RooCustomizer", "redirect"]
+__all__ = ["RooCustomizer", "redirect", "redirect_by"]
 
 
 def _standing_for(one: Any, given: list[Any]) -> Any:
@@ -31,17 +32,24 @@ def redirect(node: Any, given: list[Any]) -> None:
     """``RooAbsArg::redirectServers(given, false, true)``: each input of ``node`` one of
     ``given`` stands for replaced by it - in its inputs, and in the attributes that hold
     them, which a clone shares with what it was cloned from until then."""
+    redirect_by(node, lambda one: _standing_for(one, given))
+
+
+def redirect_by(node: Any, instead: Callable[[Any], Any]) -> None:
+    """Each input of ``node`` replaced by what ``instead`` gives for it."""
     swapped: dict[int, Any] = {}
     for proxy in node._proxies:
         old = proxy.target
         if proxy.many:
-            proxy.target = RooArgList([_standing_for(one, given) for one in old])
+            proxy.target = RooArgList([instead(one) for one in old])
         else:
-            proxy.target = _standing_for(old, given)
+            proxy.target = instead(old)
         swapped[id(old)] = proxy.target
     for key, value in list(vars(node).items()):
         if id(value) in swapped:
             node.__dict__[key] = swapped[id(value)]
+    if hasattr(node, "redirected"):
+        node.redirected()
     node.__dict__.pop("_norm_cache", None)  # its key is the leaves' values, not the nodes
     graph_changed()
 

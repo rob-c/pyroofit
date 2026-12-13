@@ -24,8 +24,10 @@ from pyroofit._random import libm
 
 from ..arg import configuration_changed
 from ..collections import as_list
+from ..messages import ERROR, log
 from ..numintconfig import bin_integrated, by_bins
 from ..real import Context, RooAbsReal
+from .interpcodes import InterpCodes
 
 __all__ = ["FlexibleInterpVar", "ParamHistFunc", "PiecewiseInterpolation", "RooBinWidthFunction",
            "interpolate"]  # fmt: skip
@@ -206,9 +208,11 @@ def _code2(low: Any, high: Any, nominal: Any, x: Any) -> Any:
     )
 
 
-class FlexibleInterpVar(RooAbsReal):
+class FlexibleInterpVar(InterpCodes):
     """``RooStats::HistFactory::FlexibleInterpVar``: the nominal normalisation, moved by each
     parameter between its low and high values as its interpolation code says."""
+
+    CODED = "FlexibleInterpVar"
 
     def __init__(self, name: Any, title: Any, paramList: Any = (), nominal: float = 1.0,
                  low: Any = (), high: Any = (), codes: Any = None) -> None:  # fmt: skip
@@ -216,27 +220,23 @@ class FlexibleInterpVar(RooAbsReal):
         self.params = self._list_proxy("paramList", as_list(paramList))
         self._nominal = float(nominal)
         self._low, self._high = [float(v) for v in low], [float(v) for v in high]
-        self._codes = [int(c) for c in codes] if codes is not None else [0] * len(self._low)
+        self._begin_codes(codes)
         self._boundary = 1.0
 
     def ClassName(self) -> str:
         return "RooStats::HistFactory::FlexibleInterpVar"
 
-    def setInterpCode(self, param: Any, code: int) -> None:
-        self._codes[self.params.index(param)] = int(code)
-        configuration_changed(self)
-
-    def setAllInterpCodes(self, code: int) -> None:
-        self._codes = [int(code)] * len(self._codes)
-        if self._codes:
-            configuration_changed(self)
+    def _print_suspect(self, at: int) -> None:
+        """A variation to almost nothing, which a normalisation should not have."""
+        for word, values in (("low", self._low), ("high", self._high)):
+            if values[at] <= 0.001:
+                log(self, ERROR, "InputArguments",
+                    f"{self.GetName()}, {self.params[at].GetName()}: {word} value = "
+                    f"{values[at]:g}")  # fmt: skip
 
     def setNominal(self, nominal: float) -> None:
         self._nominal = float(nominal)
         configuration_changed(self)
-
-    def interpolationCodes(self) -> list[int]:
-        return list(self._codes)
 
     def low(self) -> list[float]:
         return list(self._low)
@@ -259,9 +259,12 @@ class FlexibleInterpVar(RooAbsReal):
             TINY if total <= 0 else float(total))  # fmt: skip
 
 
-class PiecewiseInterpolation(RooAbsReal):
+class PiecewiseInterpolation(InterpCodes):
     """``PiecewiseInterpolation``: a nominal function moved towards its low or high variation by
     each parameter - a HistFactory histogram systematic, bin by bin."""
+
+    CODED = "PiecewiseInterpolation"
+    GREATEST_CODE = 6
 
     def __init__(self, name: Any, title: Any, nominal: Any = None, lowSet: Any = (),
                  highSet: Any = (), paramSet: Any = (), codes: Any = None) -> None:  # fmt: skip
@@ -270,7 +273,7 @@ class PiecewiseInterpolation(RooAbsReal):
         self.lows = self._list_proxy("!lowSet", as_list(lowSet))
         self.highs = self._list_proxy("!highSet", as_list(highSet))
         self.params = self._list_proxy("!paramSet", as_list(paramSet))
-        self._codes = [int(c) for c in codes] if codes is not None else [0] * len(self.params)
+        self._begin_codes(codes)
         self._positive = False
         by_bins(self, 1)
 
@@ -283,18 +286,6 @@ class PiecewiseInterpolation(RooAbsReal):
     def setBinIntegrator(self, allVars: Any) -> bool:
         """Integrate over the one observable given by its own bins."""
         return bin_integrated(self, allVars)
-
-    def setInterpCode(self, param: Any, code: int, silent: bool = False) -> None:
-        self._codes[self.params.index(param)] = int(code)
-        configuration_changed(self)
-
-    def setAllInterpCodes(self, code: int) -> None:
-        self._codes = [int(code)] * len(self._codes)
-        if self._codes:
-            configuration_changed(self)
-
-    def interpolationCodes(self) -> list[int]:
-        return list(self._codes)
 
     def compute(self, ctx: Context) -> Any:
         nominal = self.nominal.compute(ctx)
