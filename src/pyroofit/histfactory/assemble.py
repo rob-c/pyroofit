@@ -13,7 +13,7 @@ from typing import Any
 
 from pyroofit.cmdargs import RooCmdArg
 from pyroofit.collections import RooArgList, RooArgSet
-from pyroofit.messages import FATAL, INFO, PROGRESS, service
+from pyroofit.messages import DEBUG, FATAL, INFO, PROGRESS, service
 
 from .model import _hf
 from .systematics import HistFactoryError
@@ -36,8 +36,10 @@ def _shape_name(first: str) -> str:
     return first
 
 
-def total_expected(ws: Any, name: str, scales: list[Any], funcs: list[list[Any]]) -> None:
-    """``MakeTotalExpected``: ``<channel>_model``, the samples' shapes times their scales."""
+def total_expected(ws: Any, name: str, scales: list[Any], funcs: list[list[Any]],
+                   binned: bool = True) -> None:  # fmt: skip
+    """``MakeTotalExpected``: ``<channel>_model``, the samples' shapes times their scales -
+    marked for a fit to take bin by bin if ``binned``."""
     from pyroofit.functions import RooProduct
     from pyroofit.numintconfig import by_bins
     from pyroofit.pdfs.histfactory import RooBinWidthFunction
@@ -60,7 +62,8 @@ def total_expected(ws: Any, name: str, scales: list[Any], funcs: list[list[Any]]
     by_bins(total, 1, 2, 3)
     total.setForceNumInt(True)
     total.setAttribute("GenerateBinned")
-    total.setAttribute("BinnedLikelihood")
+    if binned:
+        total.setAttribute("BinnedLikelihood")
     ws.Import(total, RooCmdArg("RecycleConflictNodes"))
 
 
@@ -81,10 +84,10 @@ def dataset(data: Any, hist: Any, ws: Any, names: list[str]) -> None:
     fill(0, ())
 
 
-def _hf_info_active() -> bool:
+def _hf_info_active(level: int = INFO) -> bool:
     from pyroofit.messages import TOPICS
 
-    return bool(service().isActive(None, TOPICS["HistFactory"], INFO))
+    return bool(service().isActive(None, TOPICS["HistFactory"], level))
 
 
 def _constraints(ws: Any, state: dict[str, Any]) -> list[Any]:
@@ -137,9 +140,11 @@ def _data(ws: Any, channel: Any, names: list[str]) -> None:
         ws.Import(more)
 
 
-def finish(ws: Any, config: Any, channel: Any, names: list[str], state: dict[str, Any]) -> None:
-    """The channel's sets, ``model_<channel>`` and its ``ModelConfig``, its Asimov and observed
-    data - and the workspace printed, if HistFactory says what it does."""
+def finish(ws: Any, config: Any, channel: Any, names: list[str], state: dict[str, Any],
+           own_asimov: bool = True) -> None:  # fmt: skip
+    """The channel's sets, ``model_<channel>`` and its ``ModelConfig``, its Asimov data - unless
+    its workspace is only a step to the combined one - and observed data; and the workspace
+    printed, if HistFactory says what it does."""
     from pyroofit.roostats import asimov
 
     constraints = _constraints(ws, state)
@@ -154,9 +159,10 @@ def finish(ws: Any, config: Any, channel: Any, names: list[str], state: dict[str
     config.SetObservables(observables)
     config.SetGlobalObservables(ws.set("globalObservables"))
     ws.Import(config, config.GetName())
-    asimov.SetPrintLevel(1 if _hf_info_active() else 0)
-    made = asimov.GenerateAsimovData(ws.pdf(model.GetName()), observables)
-    ws.Import(made, RooCmdArg("Rename", "asimovData"))
+    asimov.SetPrintLevel(int(_hf_info_active()) + int(_hf_info_active(DEBUG)))
+    if own_asimov:
+        made = asimov.GenerateAsimovData(ws.pdf(model.GetName()), observables)
+        ws.Import(made, RooCmdArg("Rename", "asimovData"))
     _data(ws, channel, names)
     if _hf_info_active():
         ws.Print()

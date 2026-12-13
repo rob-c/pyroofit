@@ -14,4 +14,5 @@ testing, and HistFactory binned template models — extracted from
   `AsymptoticCalculator`, `FrequentistCalculator`, `HypoTestInverter`, `FeldmanCousins`,
   `BayesianCalculator`, `MCMCCalculator`, and `SPlot`.
 - **HistFactory** (`pyroofit.histfactory`): `Measurement`, `Channel`, `Sample`, `NormFactor`,
-  `OverallSys`, `HistoSys`, `ShapeSys`, and automated workspace construction.
+  `OverallSys`, `HistoSys`, `ShapeSys`, and automated workspace construction; `ConfigParser`
+  reads the XML configuration, and `program.hist2workspace` is the command that builds from it.

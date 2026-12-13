@@ -12,8 +12,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from pyroofit import cout
 from pyroofit.collections import RooArgSet, as_list
-from pyroofit.messages import ERROR, INFO, WARNING, log
+from pyroofit.messages import ERROR, INFO, WARNING, log, log_plain
 
 __all__ = ["GenerateAsimovData", "SetPrintLevel"]
 
@@ -46,6 +47,13 @@ def _fill(pdf: Any, observables: list[Any], data: Any, index: int, volume: float
     var.setBin(0)  # the bins' values reset, as FillBins leaves them
 
 
+def _say_observables(pdf: Any, own: list[Any]) -> None:
+    """What level 2 says before a density's bins are filled: the density, and its observables."""
+    log(None, INFO, "Generation", f"Generating Asimov data for pdf {pdf.GetName()}")
+    log(None, INFO, "Generation", "list of observables  ")
+    cout.line(f"RooArgList::dependents = ({','.join(one.GetName() for one in own)})")
+
+
 def _single(pdf: Any, observables: Any, weight: Any, category: Any = None) -> Any:
     """``GenerateAsimovDataSinglePdf``: one density's Asimov data."""
     from pyroofit.cmdargs import RooCmdArg
@@ -63,6 +71,8 @@ def _single(pdf: Any, observables: Any, weight: Any, category: Any = None) -> An
                           RooCmdArg("WeightVar", weight))  # fmt: skip
     else:
         data = RooDataSet("AsimovData", "AsimovData", columns, RooCmdArg("WeightVar", weight))
+    if _LEVEL[0] > 1:
+        _say_observables(pdf, own)
     _fill(pdf, own, data, 0, 1.0)
     if _LEVEL[0] >= 1:
         data.Print()
@@ -106,6 +116,10 @@ def GenerateAsimovData(pdf: Any, observables: Any) -> Any:
             log(None, ERROR, "Generation", "Error generating an Asimov data set for pdf "
                 f"{found.getPdf(label).GetName()}")  # fmt: skip
             return None
+        if _LEVEL[0] > 1:
+            log(None, INFO, "Generation", f"channel: {label}, data: ", end="")
+            part.Print()
+            log_plain(None, INFO, "Generation", "\n")
         parts[label] = part
     columns = [*as_list(observables), weight, category]
     return RooDataSet("asimovDataFullModel", "asimovDataFullModel", columns,

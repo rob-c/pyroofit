@@ -13,7 +13,7 @@ from typing import Any
 
 from pyroofit import cout
 from pyroofit.hooks import require
-from pyroofit.messages import ERROR, WARNING
+from pyroofit.messages import DEBUG, ERROR, WARNING
 from pyroofit.printing import g
 
 from .model import Data, Sample, _hf, _histogram
@@ -174,6 +174,7 @@ def _negative_bins(sample: Sample, channel: str) -> None:
 
 def _collect_sample(files: dict[str, Any], sample: Any) -> None:
     """One sample's histograms: its own, its statistical error's, its systematics'."""
+    _hf(DEBUG, "Collecting Nominal Histogram")
     sample.SetHisto(_histogram(files, sample.GetInputFile(), sample.GetHistoPath(),
                                sample.GetHistoName()))  # fmt: skip
     stat = sample.GetStatError()

@@ -17,6 +17,7 @@ from typing import Any
 
 from pyroofit.cmdargs import RooCmdArg
 from pyroofit.collections import RooArgList, RooArgSet
+from pyroofit.errors import unsupported_error
 from pyroofit.messages import INFO, PROGRESS, WARNING
 
 from .assemble import finish as _finish
@@ -29,10 +30,33 @@ from .terms import constraint_terms, emplace, get_or_create
 __all__ = ["HistoToWorkspaceFactoryFast"]
 
 
+class Configuration:
+    """``HistoToWorkspaceFactoryFast::Configuration``: what is made beside the model."""
+
+    def __init__(self) -> None:
+        #: Whether the channels' likelihoods are marked to be summed bin by bin when fitted.
+        self.binnedFitOptimization = True
+        #: Whether the combined workspace is written to a file.
+        self.createWorkspaceFile = True
+        #: Whether each channel's workspace is, and has an Asimov dataset of its own.
+        self.createPerRegionWorkspaces = True
+        #: Whether the observed data keep their histogram's errors - which is refused here.
+        self.storeDataError = False
+
+
 class HistoToWorkspaceFactoryFast:
     """Builds HistFactory's workspaces from a measurement."""
 
+    Configuration = Configuration
+
     def __init__(self, measurement: Any, config: Any = None) -> None:
+        self._config = config if config is not None else Configuration()
+        if self._config.storeDataError:
+            raise unsupported_error(
+                "HistoToWorkspaceFactoryFast::Configuration::storeDataError keeps the data "
+                "histogram's errors in the workspace, which is not supported; leave it off, and "
+                "read the errors from the histogram"
+            )
         self._fix = list(measurement.GetConstantParams())
         self._values = dict(measurement.GetParamValues())
         self._lumi = measurement.GetLumi()
@@ -263,14 +287,15 @@ class HistoToWorkspaceFactoryFast:
             self._sample(ws, measurement, name, sample, state)
         if state["stat"]:
             self._stat_constraints(ws, channel, state)
-        _total_expected(ws, f"{name}_model", state["scales"], state["funcs"])
+        _total_expected(ws, f"{name}_model", state["scales"], state["funcs"],
+                        self._config.binnedFitOptimization)  # fmt: skip
         for param in measurement.GetConstantParams():
             var = ws.var(param)
             if var is None:
                 _hf(WARNING, f"could not find variable {param} could not set it to constant")
             else:
                 var.setConstant()
-        _finish(ws, config, channel, self._obs, state)
+        _finish(ws, config, channel, self._obs, state, self._config.createPerRegionWorkspaces)
         return ws
 
     def _template(self, channel: Any) -> Any:
