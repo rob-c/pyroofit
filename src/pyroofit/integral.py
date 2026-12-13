@@ -16,7 +16,7 @@ import numpy as np
 from .arg import integral_key
 from .binning import RooRangeBinning, evaluating
 from .cmdargs import RooCmdArg, commands
-from .collections import RooArgSet, as_list
+from .collections import as_list
 from .integration import closed_names, integral_name
 from .integratorconfig import configured
 from .messages import DEBUG, INFO, log
@@ -41,19 +41,26 @@ class RooRealIntegral(RooAbsReal):
     ) -> None:
         name = integral_name(func, names, rng)
         if nset:
-            order = sorted(one.GetName() for one in func.leaves() if one.GetName() in nset)
-            name += f"_Norm[{','.join(order)}]"
+            name += f"_Norm[{','.join(sorted(nset & func.dependents()))}]"
         super().__init__(name, f"Integral of {func.GetTitle()}")
         self.func = self._proxy("!func", func)
         self.names, self.nset, self.rng = names, nset, rng
         self._others = list(others)
         self._integration_config = config if config is not None else func.getIntegratorConfig()
-        self._announce()  # the numerical part is said by who made it: see _recursive
+        self._unsaid = False  # whether its numerical part is yet to be said: see _recursive
+        self._announce()
+
+    def integrated_names(self) -> frozenset[str]:
+        return self.names
 
     def announce_numeric(self) -> None:
         """``RooRealIntegral::init``'s line, if part of the integral is numerical."""
         from .integration import announce
 
+        special = getattr(self.func, "announce_once", None)
+        if self.nset and special is not None:
+            special(self.names, self.nset, self.rng)
+            return
         with configured(self.func, self._integration_config):
             announce(self.func, self.names, self.rng, self._name)
 
@@ -122,12 +129,10 @@ class RooRealIntegral(RooAbsReal):
         """The variables integrated over that the function does not depend on: each is a width."""
         return [one for one in self._others if one.GetName() not in self.func.dependents()]
 
-    def getVariables(self, stripDisconnected: bool = True) -> RooArgSet:
-        """The variables the integral's value depends on: those integrated over only shape it."""
-        found = super().getVariables(stripDisconnected)
-        return found.without(self.names) if stripDisconnected else found
-
     def compute(self, ctx: Context) -> Any:
+        if self._unsaid:
+            self._unsaid = False
+            self.announce_numeric()
         with configured(self.func, self._integration_config):
             return self._compute_integral(ctx)
 
@@ -198,6 +203,15 @@ def _explicit_config(
     return config
 
 
+def _announce_made(func: Any, names: frozenset[str], nset: Any, rng: Any) -> None:
+    """Making an integral evaluates the normalised density, to find what it is a function of -
+    and that says the normalisation integrals not made before."""
+    if hasattr(func, "announce_made"):
+        func.announce_made(names, nset, rng)
+    elif hasattr(func, "_announce_norm"):
+        func._announce_norm(nset)
+
+
 def _recursive(
     func: Any,
     names: frozenset[str],
@@ -212,23 +226,22 @@ def _recursive(
     variables - ``y`` in ``[0.1*x, 0.9*x]`` - is integrated only after those
     it is not an end of, each step integrating the last (only the innermost
     normalised): ``p_Int[z|R]_Norm[x,y,z]_Int[y|R]_Int[x|R]``. RooFit makes a
-    numerical integrator when first evaluating, outermost first, so the
-    steps say so in that order.
+    numerical integrator when first evaluating, outermost first, and that is
+    when each step says so.
     """
-    steps: list[RooRealIntegral] = []
+    if nset:
+        _announce_made(func, frozenset(names), nset, rng)
     left = frozenset(names)
     while True:
         inner = _innermost(func, left, rng)
         if not inner or inner == left:
             inner = left
         mine = [one for one in others if one.GetName() in inner]
-        steps.append(RooRealIntegral(func, inner, nset, rng, mine, config))
-        func, nset, left = steps[-1], None, left - inner
+        func = RooRealIntegral(func, inner, nset, rng, mine, config)
+        func._unsaid = True
+        nset, left = None, left - inner
         if not left:
-            break
-    for step in reversed(steps):
-        step.announce_numeric()
-    return steps[-1]
+            return func
 
 
 def _innermost(func: Any, names: frozenset[str], rng: Any) -> frozenset[str]:
@@ -271,6 +284,21 @@ class RooCdf(RooAbsReal):
         self.func = self._proxy("!func", func)
         self.names = names
         self._order = order
+        self._said = False
+
+    def named(self, one: Any) -> str:
+        """What RooFit calls its own copies of the variables and of what depends on them."""
+        name = str(one.GetName())
+        if name in self.names:
+            return f"{name}_prime"
+        return f"{name}_cdf" if one.dependents() & self.names else name
+
+    def getVal(self, nset: Any = None) -> float:
+        special = getattr(self.func, "announce_integral", None)
+        if special is not None and not self._said:
+            self._said = True
+            special(self.names, self.names, "CDF", self.named)
+        return super().getVal(nset)
 
     def compute(self, ctx: Context) -> Any:
         """At each point, the fraction of the density below it in every variable at once."""
@@ -300,4 +328,8 @@ def _uppers(variables: list[Any], ctx: Context) -> tuple[Any, list[Any]]:
 
 
 def make_cdf(func: Any, iset: Any) -> RooCdf:
-    return RooCdf(func, frozenset(one.GetName() for one in as_list(iset)))
+    made = RooCdf(func, frozenset(one.GetName() for one in as_list(iset)))
+    told = getattr(func, "announce_cdf", None)
+    if told is not None:
+        told(made.names, made.named)
+    return made

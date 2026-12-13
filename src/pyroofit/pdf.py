@@ -181,17 +181,22 @@ class RooAbsPdf(RooAbsReal):
         return value_of(self.value({}, names))
 
     def _announce_norm(self, names: frozenset[str]) -> None:
-        """The normalisation integral over ``names``, said the first time this density makes it -
-        once per set, as its normalisation cache keeps one."""
+        """The normalisation integral over ``names``, said the first time this density makes it."""
         from .integration import announce
 
-        owner, made = self.__dict__.get("_norms_made", (None, set()))
-        if owner != id(self):  # a copy's cache is its own, and starts empty, as a clone's does
-            made = set()
-            self.__dict__["_norms_made"] = (id(self), made)
-        if names not in made:
-            made.add(names)
+        if self._first_time(names):
             announce(self, names & self.dependents())
+
+    def _first_time(self, made: Any) -> bool:
+        """Whether this density has yet to make an integral - its normalisation over a set, say:
+        once each, as its cache keeps it."""
+        owner, kept = self.__dict__.get("_norms_made", (None, set()))
+        if owner != id(self):  # a copy's cache is its own, and starts empty, as a clone's does
+            kept = set()
+            self.__dict__["_norms_made"] = (id(self), kept)
+        first = made not in kept
+        kept.add(made)
+        return first
 
     def announce_compiled(self, names: frozenset[str], rng: Any) -> None:
         """What a likelihood's copy of this density, compiled for ``names``, says it makes."""

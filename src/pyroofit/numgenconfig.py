@@ -49,6 +49,12 @@ class RooNumGenConfig(RooPrintable):
         if other is not None:
             self.__dict__.update(copy.deepcopy(other.__dict__))
 
+    def GetName(self) -> str:
+        return "RooNumGenConfig"
+
+    def GetTitle(self) -> str:
+        return "Numeric (MC) Event generator configuration"
+
     @staticmethod
     def defaultConfig() -> RooNumGenConfig:
         if not DEFAULT:

@@ -266,8 +266,8 @@ def announce(func: Any, names: frozenset[str], rng: Any = None, label: str | Non
     if normalising and getattr(func, "normalised_by_cache", False):
         return
     told = getattr(func, "announce_inner", None)
-    if told is not None and inner:  # integrals a closed form is made of, said with it
-        told(frozenset(names), rng)
+    if told is not None and inner and told(frozenset(names), rng):
+        return  # the integrals a closed form is made of are said with it, and may be all of it
     numeric = numeric_names(func, names, rng)
     if not numeric:
         return

@@ -20,11 +20,13 @@ draws numbers too - before the first event is drawn, as in RooFit.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from functools import partial
 from typing import Any
 
 import numpy as np
 
+from ..pdfs.prodcond import terms
 from ..rng import generator
 
 __all__ = ["Asked", "Context", "DirectContext", "context_for", "sampled"]
@@ -83,18 +85,20 @@ class DirectContext(Context):
 class NumericContext(Context):
     """``RooGenContext`` with the default sampler: TFoam over the observables' ranges."""
 
-    def __init__(self, pdf: Any, names: frozenset[str]) -> None:
+    def __init__(self, pdf: Any, names: frozenset[str], last: frozenset[str] = frozenset()) -> None:
         from .samplerconfig import sampler
 
         super().__init__(pdf, names)
-        self.order = sampled(pdf, names)
+        self.order = sorted(sampled(pdf, names), key=lambda one: one.GetName() in last)
         keys = [one.GetName() for one in self.order]
 
         norm = pdf.norm({}, names)  # constant while the parameters are: RooFit caches it too
+        # what normalises itself has a value of its own for the variables it is a density of
+        value = partial(pdf.value, nset=names) if pdf.selfNormalized() else pdf.compute
 
         def density(points: Any) -> Any:
             ctx = {key: points[:, i] for i, key in enumerate(keys)}
-            return np.broadcast_to(pdf.compute(ctx) / norm, (len(points),))
+            return np.broadcast_to(value(ctx) / norm, (len(points),))
 
         self.sampler = sampler(pdf, names, density, self.order, generator())
 
@@ -140,7 +144,11 @@ def context_for(
 def _direct_part(pdf: Any, names: frozenset[str]) -> tuple[frozenset[str], int] | None:
     """``getGenerator`` over the observables safe to draw directly: the first the density can
     draw itself - ``x`` of a Gaussian whose mean is a function of ``y`` - and its code."""
-    if len(names) < 2 or not hasattr(pdf, "generator_code"):
+    return _direct_among(pdf, names) if len(names) > 1 else None
+
+
+def _direct_among(pdf: Any, names: frozenset[str]) -> tuple[frozenset[str], int] | None:
+    if not hasattr(pdf, "generator_code"):
         return None
     for one in pdf.leaves():
         own = frozenset([one.GetName()])
@@ -212,6 +220,57 @@ def _factor_context(factor: Any, own: frozenset[str], given: frozenset[str]) -> 
     return context_for(factor, own)
 
 
+def _alone(product: Any, factor: Any, own: frozenset[str]) -> frozenset[str]:
+    """``RooProdPdf::isDirectGenSafe``: what no other factor depends on, nor any part of this."""
+    others = [one.dependents() for one in product.pdfs if one is not factor]
+    alone = own.difference(*others)
+    return frozenset(name for name in alone if _direct_safe(factor, name))
+
+
+def _drawn_alone(safe: list[tuple[Any, frozenset[str]]]) -> Iterator[tuple[Any, Any, int]]:
+    """Each factor that can draw some of what is safe to ask of it: what, and by which code."""
+    for factor, names in safe:
+        part = _direct_among(factor, names)
+        if part is not None:
+            yield factor, *part
+
+
+def _together_context(product: Any, own: frozenset[str]) -> Context:
+    """``RooGenContext`` of the factors that share an observable, as a product by themselves:
+    what one factor alone depends on and can draw is drawn by it, the rest numerically first."""
+    safe = [(factor, _alone(product, factor, own)) for factor in product.pdfs]
+    parts = list(_drawn_alone(safe))
+    product.drawing = tuple((factor, code) for factor, _, code in parts)
+    drawn = frozenset().union(*(names for _, names, _ in parts))
+    made = _by_parts(product, own, drawn, [names for _, names in safe])
+    for _ in range(2):  # the accept-reject function, and the sampler's copy of it
+        product.announce_integral(drawn, own)
+    return made
+
+
+def _by_parts(
+    product: Any, own: frozenset[str], drawn: frozenset[str], safe: list[frozenset[str]]
+) -> Context:
+    """The context that has ``drawn`` drawn by the factors - or, with nothing drawn so, what a
+    factor was asked for and could not draw after the rest."""
+    if drawn:
+        return MixedContext(product, own, drawn, 1)
+    return NumericContext(product, own, frozenset().union(*safe))
+
+
+def _in_turn(pdf: Any, names: frozenset[str]) -> Iterator[tuple[Any, frozenset[str]]]:
+    """The product's terms, each after those that draw what it is conditional on, and what it
+    is given of them."""
+    done: frozenset[str] = frozenset()
+    waiting = [(term, (term.dependents() & names) - term.own) for term in terms(pdf, names)]
+    while waiting:
+        ready = [one for one in waiting if not one[1] - done] or waiting[:]
+        for term, imports in ready:
+            yield term, imports & done
+            done |= term.own
+        waiting = [one for one in waiting if all(one is not made for made in ready)]
+
+
 class ProductContext(Context):
     """``RooProdGenContext``: each factor draws its own observables, those it is conditional on
     first."""
@@ -219,20 +278,11 @@ class ProductContext(Context):
     def __init__(self, pdf: Any, names: frozenset[str]) -> None:
         super().__init__(pdf, names)
         self.parts: list[Context] = []
-        done: set[str] = set()
-        waiting = list(pdf.pdfs)
-        while waiting:
-            ready = [f for f in waiting if not ((self._imports(f) - done) & names)] or waiting[:]
-            for factor in ready:
-                own = pdf.factor_nset(factor, names)
-                if own:
-                    given = frozenset(self._imports(factor)) & frozenset(done)
-                    self.parts.append(_factor_context(factor, own, given))
-                done |= own
-                waiting.remove(factor)
-
-    def _imports(self, factor: Any) -> set[str]:
-        return set(factor.dependents() & self.names) - set(self.pdf.factor_nset(factor, self.names))
+        for term, given in _in_turn(pdf, names):
+            if len(term.pdfs) > 1:
+                self.parts.append(_together_context(pdf.of_factors(term.pdfs), term.own))
+            elif term.own:
+                self.parts.append(_factor_context(term.pdfs[0], term.own, given))
 
     def event(self, remaining: int) -> dict[str, float]:
         found: dict[str, float] = {}

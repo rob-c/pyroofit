@@ -174,8 +174,9 @@ def _uniformly_drawn(variables: list[Any], names: frozenset[str]) -> list[Any]:
 
 def _unnormalised(pdf: Any, names: frozenset[str]) -> bool:
     """Whether events are made without the density's normalised value being asked for: where it
-    says so, or draws every observable itself."""
-    if getattr(pdf, "generated_unnormalised", False):
+    says so, draws each from its terms, or draws every observable itself."""
+    by_terms = getattr(pdf, "generated_by_terms", None)
+    if getattr(pdf, "generated_unnormalised", False) or (by_terms and by_terms(names)):
         return True
     direct = not hasattr(pdf, "gen_context") and hasattr(pdf, "generator_code")
     return bool(direct and pdf.generator_code(names))

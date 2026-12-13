@@ -30,8 +30,8 @@ def normalised_parts(pdf: Any, names: frozenset[str]) -> list[tuple[Any, frozens
         return normalised_parts(pdf.pdf, names)
     if pdf.InheritsFrom("RooAddPdf"):
         parts = [(one, names) for one in pdf.pdfList()]
-    elif pdf.InheritsFrom("RooProdPdf") and not pdf._conditional:
-        parts = [(one, names & one.dependents()) for one in pdf.pdfList()]
+    elif pdf.InheritsFrom("RooProdPdf") and pdf.factor_by_factor(names):
+        parts = [(one, frozenset(pdf.factor_nset(one, names))) for one in pdf.pdfList()]
     else:
         return [(pdf, names)]
     return [found for part, over in parts for found in normalised_parts(part, over)]
