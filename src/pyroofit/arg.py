@@ -478,6 +478,31 @@ class RooAbsArg(RooPrintable, Written):
         wanted = name if isinstance(name, str) else name.GetName()
         return next((one for one in self.servers() if one.GetName() == wanted), None)
 
+    def redirectServers(
+        self, given: Any, mustReplaceAll: bool = False, nameChange: bool = False
+    ) -> bool:
+        """Take for each input the argument of its name in ``given`` - or, with ``nameChange``,
+        the one made to stand for it - and say whether one that had to be replaced was not."""
+        from .customizer import redirect, redirect_by
+
+        named = {one.GetName(): one for one in as_list(given)}
+        before = self.servers()
+        if nameChange:
+            redirect(self, list(named.values()))
+        else:
+            redirect_by(self, lambda one: named.get(one.GetName(), one))
+        after = {id(one) for one in self.servers()}
+        left = [one for one in before if id(one) in after and one is not named.get(one.GetName())]
+        return bool(mustReplaceAll and left)
+
+    def recursiveRedirectServers(
+        self, given: Any, mustReplaceAll: bool = False, nameChange: bool = False
+    ) -> bool:
+        """:meth:`redirectServers` of this node and of everything it is made of."""
+        nodes = [node for node in self._walk() if not node.isFundamental()]
+        found = [node.redirectServers(given, mustReplaceAll, nameChange) for node in nodes]
+        return any(found)
+
     # -- attributes ---------------------------------------------------------------
 
     def setAttribute(self, name: str, value: bool = True) -> None:
