@@ -18,6 +18,7 @@ import math
 from typing import Any, ClassVar
 
 from . import cout
+from .showing import Shown
 
 __all__ = [
     "kName",
@@ -88,7 +89,7 @@ def style_of(option: Any) -> int:
     return kSingleLine
 
 
-class RooPrintable:
+class RooPrintable(metaclass=Shown):
     """The printing every RooFit object shares: ``Print``, ``printStream`` and their parts."""
 
     #: ``RooPrintable::_nameLength``: the width names are printed in, when nonzero.

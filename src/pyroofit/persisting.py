@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from .showing import Shown
 
-class Written:
+
+class Written(metaclass=Shown):
     """An object RooFit writes to a file on its own."""
 
     def _write_into(self, directory: Any, name: str) -> int:

@@ -90,6 +90,12 @@ class RooAbsCategory(RooAbsReal):
             else:
                 self.defineType(label)
 
+    def __str__(self) -> str:
+        """What PyROOT's ``print`` shows of a category, which to it is a range over its states:
+        each label and its index, by label as a C++ map keeps them."""
+        each = (f'{{"{label}" , {index}}}' for label, index in sorted(self.states().items()))
+        return f"{{ {', '.join(each)} }}" if self.states() else "{}"
+
     def states(self) -> dict[str, int]:
         return dict(self._states)
 

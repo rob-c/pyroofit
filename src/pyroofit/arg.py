@@ -37,6 +37,7 @@ from .printing import (
     kName,
     kValue,
 )
+from .showing import shown
 
 __all__ = ["Proxy", "RooAbsArg", "graph_changed"]
 
@@ -206,7 +207,7 @@ class RooAbsArg(RooPrintable, Written):
         return type(self)
 
     def __repr__(self) -> str:
-        return f"<{self.ClassName()}::{self._name}>"
+        return shown(self) or f"<{self.ClassName()}::{self._name}>"
 
     def __str__(self) -> str:
         """What PyROOT's ``print`` shows of a node: what ``Print()`` prints, line end and all."""
