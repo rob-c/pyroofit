@@ -119,9 +119,23 @@ class RooAbsBinning:
         return (self._high - self._low) / self.numBins()
 
     def binNumber(self, x: float) -> int:
-        edges = self.array()
-        found = int(np.searchsorted(edges, x, side="right")) - 1
-        return min(max(found, 0), len(edges) - 2)
+        return int(self.binNumbers(x))
+
+    def binNumbers(self, x: Any) -> Any:
+        """The bin of each value, the first or the last for one outside the range.
+
+        RooFit finds it among boundaries of any spacing by looking, and among evenly spaced ones
+        by arithmetic, which can round a value on a boundary into the bin on its other side.
+        """
+        values = np.asarray(x, dtype=np.float64)
+        if self.isUniform():
+            low, high = float(self.lowBound()), float(self.highBound())
+            with np.errstate(divide="ignore", invalid="ignore"):
+                found = np.trunc((values - low) * np.divide(1.0, (high - low) / self._bins))
+            found = np.where(values >= high, self._bins - 1.0, np.nan_to_num(found))
+        else:
+            found = np.searchsorted(self.array(), values, side="right") - 1
+        return np.clip(found, 0, self.numBins() - 1).astype(np.int64)
 
     def clone(self, name: Any = None) -> Any:
         import copy

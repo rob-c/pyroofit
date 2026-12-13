@@ -359,11 +359,8 @@ class RooBinningCategory(_Derived):
             self.defineType(f"{prefix}{index}", index)
 
     def compute(self, ctx: Context) -> Any:
-        edges = self.x.getBinning(self._binning).array()
-        x = np.asarray(self.x.compute(ctx), dtype=np.float64)
-        found = np.clip(np.searchsorted(edges, x, side="right") - 1, 0, len(edges) - 2).astype(
-            np.float64
-        )
+        binning = self.x.getBinning(self._binning)
+        found = np.asarray(binning.binNumbers(self.x.compute(ctx)), dtype=np.float64)
         return found if found.ndim else float(found)
 
 

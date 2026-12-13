@@ -356,10 +356,8 @@ class RooDataHist(RooAbsData):
                 valid &= edges[found] == values
                 flat = flat * len(edges) + found
                 continue
-            found = np.searchsorted(edges, values, side="right") - 1
-            found = np.where(values == edges[-1], len(edges) - 2, found)
-            valid &= (found >= 0) & (found < len(edges) - 1)
-            flat = flat * (len(edges) - 1) + np.clip(found, 0, len(edges) - 2)
+            valid &= (values >= edges[0]) & (values <= edges[-1])
+            flat = flat * (len(edges) - 1) + one.getBinning().binNumbers(values)
         return np.where(valid, flat, -1)
 
     def add_data(self, data: RooAbsData) -> None:

@@ -58,3 +58,15 @@ def test_a_range_that_moves_takes_its_bins_with_it() -> None:
     high.setVal(8.0)
     assert list(bins.array()) == [0.0, 2.0, 4.0, 6.0, 8.0]
     assert list(bins.centres()) == [1.0, 3.0, 5.0, 7.0] and bins.binWidth(0) == 2.0
+
+
+def test_a_value_on_a_boundary_of_even_bins_falls_where_the_arithmetic_puts_it() -> None:
+    """ROOT divides by the width: the third boundary of fifty bins from -5 to 15 rounds down."""
+    bins = RooUniformBinning(-5, 15, 50)
+    edges = [-5 + k * 0.4 for k in range(51)]
+    assert [bins.binNumber(edge) for edge in edges[:5]] == [0, 1, 1, 3, 4]
+    assert list(bins.binNumbers(edges)) == [0, 1, 1, *range(3, 50), 49]
+    assert [bins.binNumber(outside) for outside in (-7.0, 99.0)] == [0, 49]
+    uneven = RooBinning(-5, 15)
+    uneven.addBoundary(edges[2])
+    assert uneven.binNumber(edges[2]) == 1
