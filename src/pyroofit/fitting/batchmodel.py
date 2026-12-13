@@ -166,7 +166,7 @@ def bounded_posterior(like: Any, parameters: Any) -> bool:
         return False
     if not _prior_supported(like.prior):
         return False
-    weights = nll.w * nll.w if nll._weight_squared else nll.w
+    weights = nll.counted
     if np.any(weights > 1e6):
         return False
     budget = _constraint_budget(nll, frozenset(p.GetName() for p in parameters))

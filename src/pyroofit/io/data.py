@@ -45,6 +45,20 @@ def _store_columns(store: Any) -> dict[str, Any]:
     return columns
 
 
+def _store_errors(store: Any, data: Any) -> dict[str, Any]:
+    """The errors kept with the values of ``data``'s variables: a full column's three vectors,
+    each empty unless it was asked for."""
+    found: dict[str, Any] = {}
+    for vector in store.get("_realfStoreList") or []:
+        name, count = name_of(vector.get("_nativeReal")), len(vector.get("_vec"))
+        if data.variable(name) is not None:
+            kept = [values_of(vector.get(member)) for member in ("_vecE", "_vecEL", "_vecEH")]
+            found[name] = np.column_stack([rows if len(rows) else np.full(count, unset)
+                                           for rows, unset in zip(kept, (-1.0, 1.0, -1.0),
+                                                                  strict=True)])  # fmt: skip
+    return found
+
+
 @maker("RooDataSet")
 def _dataset(builder: Builder, record: Streamed) -> Any:
     """The events of the vector store: a column per variable, and the weight variable's."""
@@ -59,7 +73,8 @@ def _dataset(builder: Builder, record: Streamed) -> Any:
     made = RooDataSet(name_of(record), title_of(record), listed, **options)
     columns = _store_columns(store)
     made._columns = {one.GetName(): columns[one.GetName()] for one in made.get()}
-    made._store_title = str(store.get("TNamed", {}).get("fTitle", ""))
+    made._errors = _store_errors(store, made)
+    made._store_name, made._store_title = name_of(store), title_of(store)
     if weight_name:
         made._weights = columns[weight_name]
     globs = record.get("_globalObservables")

@@ -1,0 +1,326 @@
+bare-null none
+bare-alt none
+bare-fits none
+bare-data none
+plain-null |sb|sb| 8
+plain-null 0 1 sb_TS0|Profile Likelihood Ratio| 1 0 0.02393695013 -1 0 0
+plain-null 0 1 sb_TS0_fitUncond_b|fitUncond_b| 0 1 17.44923847 2.631371922 0 2.764536943
+plain-null 0 1 sb_TS0_fitUncond_s|fitUncond_s| 0 1 7.121829388 4.013004121 0 4.236672907
+plain-null 0 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 0.8741951514 -1 0 0
+plain-null 0 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-null 0 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-null 0 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 0 1 sb_TS0_fitCond_b|fitCond_b| 0 1 17.27089449 2.523026751 0 0
+plain-null 0 1 sb_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 0.8981321015 -1 0 0
+plain-null 0 1 sb_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+plain-null 0 1 sb_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+plain-null 0 1 sb_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 0 1 globObs_b0|b0| 1 0 17.19345533 -1 0 0
+plain-null 1 1 sb_TS0|Profile Likelihood Ratio| 1 0 0 -1 0 0
+plain-null 1 1 sb_TS0_fitUncond_b|fitUncond_b| 0 1 19.0951258 2.686259674 0 2.764536943
+plain-null 1 1 sb_TS0_fitUncond_s|fitUncond_s| 0 1 8.740007638 4.105627738 0 4.236672907
+plain-null 1 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -1.732484364 -1 0 0
+plain-null 1 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-null 1 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-null 1 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 1 1 sb_TS0_fitCond_b|fitCond_b| 0 1 nan -1 0 0
+plain-null 1 1 sb_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 nan -1 0 0
+plain-null 1 1 sb_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 nan -1 0 0
+plain-null 1 1 sb_TS0_fitCond_covQual|fitCond_covQual| 1 0 nan -1 0 0
+plain-null 1 1 sb_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 nan -1 0 0
+plain-null 1 1 globObs_b0|b0| 1 0 19.96115563 -1 0 0
+plain-null 2 1 sb_TS0|Profile Likelihood Ratio| 1 0 0.08445356072 -1 0 0
+plain-null 2 1 sb_TS0_fitUncond_b|fitUncond_b| 0 1 21.71959527 2.769463121 0 2.764536943
+plain-null 2 1 sb_TS0_fitUncond_s|fitUncond_s| 0 1 6.293751912 3.989813543 0 4.236672907
+plain-null 2 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 1.297364744 -1 0 0
+plain-null 2 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-null 2 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-null 2 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 2 1 sb_TS0_fitCond_b|fitCond_b| 0 1 21.43254476 2.677399525 0 0
+plain-null 2 1 sb_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 1.381818305 -1 0 0
+plain-null 2 1 sb_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+plain-null 2 1 sb_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+plain-null 2 1 sb_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 2 1 globObs_b0|b0| 1 0 23.39220451 -1 0 0
+plain-null 3 1 sb_TS0|Profile Likelihood Ratio| 1 0 0.5158698474 -1 0 0
+plain-null 3 1 sb_TS0_fitUncond_b|fitUncond_b| 0 1 21.42494299 2.734144051 0 2.764536943
+plain-null 3 1 sb_TS0_fitUncond_s|fitUncond_s| 0 1 4.075652593 3.52671075 0 4.236672907
+plain-null 3 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 3.847841371 -1 0 0
+plain-null 3 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-null 3 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-null 3 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 3 1 sb_TS0_fitCond_b|fitCond_b| 0 1 20.77533522 2.662245702 0 0
+plain-null 3 1 sb_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 4.363711218 -1 0 0
+plain-null 3 1 sb_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+plain-null 3 1 sb_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+plain-null 3 1 sb_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 3 1 globObs_b0|b0| 1 0 22.87785583 -1 0 0
+plain-null 4 1 sb_TS0|Profile Likelihood Ratio| 1 0 0.2007634338 -1 0 0
+plain-null 4 1 sb_TS0_fitUncond_b|fitUncond_b| 0 1 26.10168552 2.696554663 0 2.764536943
+plain-null 4 1 sb_TS0_fitUncond_s|fitUncond_s| 0 1 5.026478761 4.401105335 0 4.236672907
+plain-null 4 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -9.185802958 -1 0 0
+plain-null 4 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-null 4 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-null 4 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 4 1 sb_TS0_fitCond_b|fitCond_b| 0 1 25.62939367 2.592933545 0 0
+plain-null 4 1 sb_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 -8.985039524 -1 0 0
+plain-null 4 1 sb_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+plain-null 4 1 sb_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+plain-null 4 1 sb_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 4 1 globObs_b0|b0| 1 0 24.43435182 -1 0 0
+plain-null 5 1 sb_TS0|Profile Likelihood Ratio| 1 0 0 -1 0 0
+plain-null 5 1 sb_TS0_fitUncond_b|fitUncond_b| 0 1 19.07301476 2.593563559 0 2.764536943
+plain-null 5 1 sb_TS0_fitUncond_s|fitUncond_s| 0 1 10.25268642 4.540990197 0 4.236672907
+plain-null 5 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -6.75166959 -1 0 0
+plain-null 5 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-null 5 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-null 5 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 5 1 sb_TS0_fitCond_b|fitCond_b| 0 1 nan -1 0 0
+plain-null 5 1 sb_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 nan -1 0 0
+plain-null 5 1 sb_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 nan -1 0 0
+plain-null 5 1 sb_TS0_fitCond_covQual|fitCond_covQual| 1 0 nan -1 0 0
+plain-null 5 1 sb_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 nan -1 0 0
+plain-null 5 1 globObs_b0|b0| 1 0 17.33951249 -1 0 0
+plain-null 6 1 sb_TS0|Profile Likelihood Ratio| 1 0 2.163423947 -1 0 0
+plain-null 6 1 sb_TS0_fitUncond_b|fitUncond_b| 0 1 17.16257221 2.588498601 0 2.764536943
+plain-null 6 1 sb_TS0_fitUncond_s|fitUncond_s| 0 1 0.5024530479 3.722438115 0 4.236672907
+plain-null 6 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 7.427086286 -1 0 0
+plain-null 6 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-null 6 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-null 6 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 6 1 sb_TS0_fitCond_b|fitCond_b| 0 1 15.87129307 2.520359881 0 0
+plain-null 6 1 sb_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 9.590510233 -1 0 0
+plain-null 6 1 sb_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+plain-null 6 1 sb_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+plain-null 6 1 sb_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 6 1 globObs_b0|b0| 1 0 17.03593394 -1 0 0
+plain-null 7 1 sb_TS0|Profile Likelihood Ratio| 1 0 0 -1 0 0
+plain-null 7 1 sb_TS0_fitUncond_b|fitUncond_b| 0 1 22.47173708 2.764536943 0 2.764536943
+plain-null 7 1 sb_TS0_fitUncond_s|fitUncond_s| 0 1 8.681922281 4.236672907 0 4.236672907
+plain-null 7 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -2.832924783 -1 0 0
+plain-null 7 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-null 7 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-null 7 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-null 7 1 sb_TS0_fitCond_b|fitCond_b| 0 1 nan -1 0 0
+plain-null 7 1 sb_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 nan -1 0 0
+plain-null 7 1 sb_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 nan -1 0 0
+plain-null 7 1 sb_TS0_fitCond_covQual|fitCond_covQual| 1 0 nan -1 0 0
+plain-null 7 1 sb_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 nan -1 0 0
+plain-null 7 1 globObs_b0|b0| 1 0 24.11622529 -1 0 0
+plain-alt |bonly|bonly| 3
+plain-alt 0 1 bonly_TS0|Profile Likelihood Ratio| 1 0 1.503232258 -1 0 0
+plain-alt 0 1 bonly_TS0_fitUncond_b|fitUncond_b| 0 1 19.72146098 2.649410165 0 2.67258253
+plain-alt 0 1 bonly_TS0_fitUncond_s|fitUncond_s| 0 1 1.073605268 3.241058696 0 3.820966399
+plain-alt 0 1 bonly_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 4.736222288 -1 0 0
+plain-alt 0 1 bonly_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-alt 0 1 bonly_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-alt 0 1 bonly_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-alt 0 1 bonly_TS0_fitCond_b|fitCond_b| 0 1 18.49118234 2.558043319 0 2.578829354
+plain-alt 0 1 bonly_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 6.239454546 -1 0 0
+plain-alt 0 1 bonly_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+plain-alt 0 1 bonly_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+plain-alt 0 1 bonly_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-alt 0 1 globObs_b0|b0| 1 0 19.1961313 -1 0 0
+plain-alt 1 1 bonly_TS0|Profile Likelihood Ratio| 1 0 3.87381211 -1 0 0
+plain-alt 1 1 bonly_TS0_fitUncond_b|fitUncond_b| 0 1 20.12997367 2.439379897 0 2.67258253
+plain-alt 1 1 bonly_TS0_fitUncond_s|fitUncond_s| 0 1 4.724820863e-05 1.692714116 0 3.820966399
+plain-alt 1 1 bonly_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 4.128248296 -1 0 0
+plain-alt 1 1 bonly_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-alt 1 1 bonly_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-alt 1 1 bonly_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-alt 1 1 bonly_TS0_fitCond_b|fitCond_b| 0 1 19.18672459 2.497368394 0 2.578829354
+plain-alt 1 1 bonly_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 8.002060406 -1 0 0
+plain-alt 1 1 bonly_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+plain-alt 1 1 bonly_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+plain-alt 1 1 bonly_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-alt 1 1 globObs_b0|b0| 1 0 18.85978545 -1 0 0
+plain-alt 2 1 bonly_TS0|Profile Likelihood Ratio| 1 0 0.232521542 -1 0 0
+plain-alt 2 1 bonly_TS0_fitUncond_b|fitUncond_b| 0 1 19.90672003 2.67258253 0 2.67258253
+plain-alt 2 1 bonly_TS0_fitUncond_s|fitUncond_s| 0 1 5.200381628 3.820966399 0 3.820966399
+plain-alt 2 1 bonly_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 1.278428576 -1 0 0
+plain-alt 2 1 bonly_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-alt 2 1 bonly_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-alt 2 1 bonly_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-alt 2 1 bonly_TS0_fitCond_b|fitCond_b| 0 1 19.42198838 2.578829354 0 2.578829354
+plain-alt 2 1 bonly_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 1.510950118 -1 0 0
+plain-alt 2 1 bonly_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+plain-alt 2 1 bonly_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+plain-alt 2 1 bonly_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-alt 2 1 globObs_b0|b0| 1 0 19.9573787 -1 0 0
+plain-fits ||| 1
+plain-fits 0 1 fitNull_b|fitNull_b| 0 1 20.07607442 2.566367566 0 2.566367566
+plain-fits 0 1 fitNull_s|fitNull_s| 0 1 8 0 0 0
+plain-fits 0 1 fitNull_minNLL|fitNull_minNLL| 1 0 -0.34082154 -1 0 0
+plain-fits 0 1 fitNull_fitStatus|fitNull_fitStatus| 1 0 0 -1 0 0
+plain-fits 0 1 fitNull_covQual|fitNull_covQual| 1 0 3 -1 0 0
+plain-fits 0 1 fitNull_numInvalidNLLEval|fitNull_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-fits 0 1 fitAlt_b|fitAlt_b| 0 1 22.34440705 2.443370179 0 2.443370179
+plain-fits 0 1 fitAlt_s|fitAlt_s| 0 1 0 0 0 0
+plain-fits 0 1 fitAlt_minNLL|fitAlt_minNLL| 1 0 2.155558103 -1 0 0
+plain-fits 0 1 fitAlt_fitStatus|fitAlt_fitStatus| 1 0 0 -1 0 0
+plain-fits 0 1 fitAlt_covQual|fitAlt_covQual| 1 0 3 -1 0 0
+plain-fits 0 1 fitAlt_numInvalidNLLEval|fitAlt_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0|Profile Likelihood Ratio| 1 0 0.008209248461 -1 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_b|fitUncond_b| 0 1 20.16335331 2.654538798 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_s|fitUncond_s| 0 1 7.470972722 4.050861665 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -2.36658161 -1 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitCond_b|fitCond_b| 0 1 20.0760744 2.566367623 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 -2.358372362 -1 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+plain-data 0 1 Profile Likelihood Ratio_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-null |sb|sb| 8
+pulls-null 0 1 sb_TS0|Profile Likelihood Ratio| 1 0 0 -1 0 0
+pulls-null 0 1 sb_TS0_fitUncond_b|fitUncond_b| 0 3 18.01270361 2.535718429 0 2.535718429
+pulls-null 0 1 sb_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 -0.635657129 -1 0 0
+pulls-null 0 1 sb_TS0_fitUncond_s|fitUncond_s| 0 3 19.36720643 5.262395765 0 5.262395765
+pulls-null 0 1 sb_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 2.160082012 -1 0 0
+pulls-null 0 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -21.68648905 -1 0 0
+pulls-null 0 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-null 0 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-null 0 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-null 0 1 globObs_b0|b0| 1 0 16.08390554 -1 0 0
+pulls-null 1 1 sb_TS0|Profile Likelihood Ratio| 1 0 0 -1 0 0
+pulls-null 1 1 sb_TS0_fitUncond_b|fitUncond_b| 0 3 19.91222159 2.700502692 0 2.700502692
+pulls-null 1 1 sb_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 0.1065247922 -1 0 0
+pulls-null 1 1 sb_TS0_fitUncond_s|fitUncond_s| 0 3 11.51642392 4.552838973 0 4.552838973
+pulls-null 1 1 sb_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 0.7723585083 -1 0 0
+pulls-null 1 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -6.975042823 -1 0 0
+pulls-null 1 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-null 1 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-null 1 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-null 1 1 globObs_b0|b0| 1 0 20.54581657 -1 0 0
+pulls-null 2 1 sb_TS0|Profile Likelihood Ratio| 1 0 0 -1 0 0
+pulls-null 2 1 sb_TS0_fitUncond_b|fitUncond_b| 0 3 16.97771432 2.719362071 0 2.719362071
+pulls-null 2 1 sb_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 -0.9733300366 -1 0 0
+pulls-null 2 1 sb_TS0_fitUncond_s|fitUncond_s| 0 3 12.21193116 4.476893432 0 4.476893432
+pulls-null 2 1 sb_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 0.9408155955 -1 0 0
+pulls-null 2 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -4.413780256 -1 0 0
+pulls-null 2 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-null 2 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-null 2 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-null 2 1 globObs_b0|b0| 1 0 18.6673139 -1 0 0
+pulls-null 3 1 sb_TS0|Profile Likelihood Ratio| 1 0 0.07441915435 -1 0 0
+pulls-null 3 1 sb_TS0_fitUncond_b|fitUncond_b| 0 3 17.55883796 2.592940052 0 2.592940052
+pulls-null 3 1 sb_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 -0.7966683003 -1 0 0
+pulls-null 3 1 sb_TS0_fitUncond_s|fitUncond_s| 0 3 6.551233842 3.613678252 0 3.613678252
+pulls-null 3 1 sb_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 -0.4009117738 -1 0 0
+pulls-null 3 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 1.166599958 -1 0 0
+pulls-null 3 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-null 3 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-null 3 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-null 3 1 globObs_b0|b0| 1 0 17.60151698 -1 0 0
+pulls-null 4 1 sb_TS0|Profile Likelihood Ratio| 1 0 0.08490477528 -1 0 0
+pulls-null 4 1 sb_TS0_fitUncond_b|fitUncond_b| 0 3 20.8532713 2.6405148 0 2.6405148
+pulls-null 4 1 sb_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 0.4653335772 -1 0 0
+pulls-null 4 1 sb_TS0_fitUncond_s|fitUncond_s| 0 3 6.351666101 3.836368939 0 3.836368939
+pulls-null 4 1 sb_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 -0.4296599011 -1 0 0
+pulls-null 4 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -1.908348854 -1 0 0
+pulls-null 4 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-null 4 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-null 4 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-null 4 1 globObs_b0|b0| 1 0 20.51458349 -1 0 0
+pulls-null 5 1 sb_TS0|Profile Likelihood Ratio| 1 0 0 -1 0 0
+pulls-null 5 1 sb_TS0_fitUncond_b|fitUncond_b| 0 3 17.61278377 2.803413256 0 2.803413256
+pulls-null 5 1 sb_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 -0.7176135478 -1 0 0
+pulls-null 5 1 sb_TS0_fitUncond_s|fitUncond_s| 0 3 9.602428062 4.108118253 0 4.108118253
+pulls-null 5 1 sb_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 0.3900637624 -1 0 0
+pulls-null 5 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 1.091993257 -1 0 0
+pulls-null 5 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-null 5 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-null 5 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-null 5 1 globObs_b0|b0| 1 0 20.79078974 -1 0 0
+pulls-null 6 1 sb_TS0|Profile Likelihood Ratio| 1 0 0 -1 0 0
+pulls-null 6 1 sb_TS0_fitUncond_b|fitUncond_b| 0 3 18.09013582 2.646141708 0 2.646141708
+pulls-null 6 1 sb_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 -0.5798689002 -1 0 0
+pulls-null 6 1 sb_TS0_fitUncond_s|fitUncond_s| 0 3 9.801823293 4.327860827 0 4.327860827
+pulls-null 6 1 sb_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 0.416331154 -1 0 0
+pulls-null 6 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -3.296462648 -1 0 0
+pulls-null 6 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-null 6 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-null 6 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-null 6 1 globObs_b0|b0| 1 0 18.03964717 -1 0 0
+pulls-null 7 1 sb_TS0|Profile Likelihood Ratio| 1 0 0.2441842134 -1 0 0
+pulls-null 7 1 sb_TS0_fitUncond_b|fitUncond_b| 0 3 20.31777497 2.568300609 0 2.568300609
+pulls-null 7 1 sb_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 0.2699153906 -1 0 0
+pulls-null 7 1 sb_TS0_fitUncond_s|fitUncond_s| 0 3 5.303686158 3.603165819 0 3.603165819
+pulls-null 7 1 sb_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 -0.7483180007 -1 0 0
+pulls-null 7 1 sb_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -1.774765343 -1 0 0
+pulls-null 7 1 sb_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-null 7 1 sb_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-null 7 1 sb_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-null 7 1 globObs_b0|b0| 1 0 18.78977056 -1 0 0
+pulls-alt |bonly|bonly| 3
+pulls-alt 0 1 bonly_TS0|Profile Likelihood Ratio| 1 0 2.46338634 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitUncond_b|fitUncond_b| 0 3 24.64590534 2.575115173 0 2.575115173
+pulls-alt 0 1 bonly_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 0.9907714607 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitUncond_s|fitUncond_s| 0 3 3.169533955e-06 6.744356107 0 6.744356107
+pulls-alt 0 1 bonly_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 -1.186176516 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 3.000383289 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitCond_b|fitCond_b| 0 3 23.46903506 2.647674875 0 2.647674875
+pulls-alt 0 1 bonly_TS0_fitCond_b_pull|fitCond_b_pull| 1 0 -0.4444919927 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 5.463769628 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+pulls-alt 0 1 bonly_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-alt 0 1 globObs_b0|b0| 1 0 24.88190015 -1 0 0
+pulls-alt 1 1 bonly_TS0|Profile Likelihood Ratio| 1 0 1.259442766 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitUncond_b|fitUncond_b| 0 3 19.03315951 2.612288652 0 2.612288652
+pulls-alt 1 1 bonly_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 -1.171920724 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitUncond_s|fitUncond_s| 0 3 1.991967185 3.1584914 0 3.1584914
+pulls-alt 1 1 bonly_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 -1.90218432 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 4.64693614 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitCond_b|fitCond_b| 0 3 17.99429046 2.53719972 0 2.53719972
+pulls-alt 1 1 bonly_TS0_fitCond_b_pull|fitCond_b_pull| 1 0 -0.4094549741 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 5.906378906 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+pulls-alt 1 1 bonly_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-alt 1 1 globObs_b0|b0| 1 0 18.52863217 -1 0 0
+pulls-alt 2 1 bonly_TS0|Profile Likelihood Ratio| 1 0 0.9622617469 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitUncond_b|fitUncond_b| 0 3 23.10827794 2.777614794 0 2.777614794
+pulls-alt 2 1 bonly_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 0.3649617746 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitUncond_s|fitUncond_s| 0 3 2.786965996 3.295463749 0 3.295463749
+pulls-alt 2 1 bonly_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 -1.581881763 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 6.207462793 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitCond_b|fitCond_b| 0 3 22.27145932 2.719961199 0 2.719961199
+pulls-alt 2 1 bonly_TS0_fitCond_b_pull|fitCond_b_pull| 1 0 -0.3076582934 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitCond_minNLL|fitCond_minNLL| 1 0 7.16972454 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitCond_fitStatus|fitCond_fitStatus| 1 0 0 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitCond_covQual|fitCond_covQual| 1 0 3 -1 0 0
+pulls-alt 2 1 bonly_TS0_fitCond_numInvalidNLLEval|fitCond_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-alt 2 1 globObs_b0|b0| 1 0 25.37250121 -1 0 0
+pulls-fits ||| 1
+pulls-fits 0 1 fitNull_b|fitNull_b| 0 1 19.6245511 2.59318625 0 2.59318625
+pulls-fits 0 1 fitNull_s|fitNull_s| 0 1 8 0 0 0
+pulls-fits 0 1 fitNull_minNLL|fitNull_minNLL| 1 0 0.261036759 -1 0 0
+pulls-fits 0 1 fitNull_fitStatus|fitNull_fitStatus| 1 0 0 -1 0 0
+pulls-fits 0 1 fitNull_covQual|fitNull_covQual| 1 0 3 -1 0 0
+pulls-fits 0 1 fitNull_numInvalidNLLEval|fitNull_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-fits 0 1 fitAlt_b|fitAlt_b| 0 1 22.09455472 2.448604718 0 2.448604718
+pulls-fits 0 1 fitAlt_s|fitAlt_s| 0 1 0 0 0 0
+pulls-fits 0 1 fitAlt_minNLL|fitAlt_minNLL| 1 0 2.951692129 -1 0 0
+pulls-fits 0 1 fitAlt_fitStatus|fitAlt_fitStatus| 1 0 0 -1 0 0
+pulls-fits 0 1 fitAlt_covQual|fitAlt_covQual| 1 0 3 -1 0 0
+pulls-fits 0 1 fitAlt_numInvalidNLLEval|fitAlt_numInvalidNLLEval| 1 0 0 -1 0 0
+pulls-data 0 1 Profile Likelihood Ratio_TS0|Profile Likelihood Ratio| 1 0 0 -1 0 0
+pulls-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_b|fitUncond_b| 0 3 19.53820588 2.71800341 0 2.71800341
+pulls-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_b_pull|fitUncond_b_pull| 1 0 -0.1699019667 -1 0 0
+pulls-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_s|fitUncond_s| 0 3 8.463304673 4.377639612 0 4.377639612
+pulls-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_s_pull|fitUncond_s_pull| 1 0 0.1058343568 -1 0 0
+pulls-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_minNLL|fitUncond_minNLL| 1 0 -1.762096726 -1 0 0
+pulls-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_fitStatus|fitUncond_fitStatus| 1 0 0 -1 0 0
+pulls-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_covQual|fitUncond_covQual| 1 0 3 -1 0 0
+pulls-data 0 1 Profile Likelihood Ratio_TS0_fitUncond_numInvalidNLLEval|fitUncond_numInvalidNLLEval| 1 0 0 -1 0 0

@@ -29,6 +29,10 @@ LABEL = re.compile(r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\b")
 WORD = r"(?<![\w:.]){}(?![\w(])"
 
 
+#: A variable's alias, as :func:`_alias` writes it.
+ALIAS = re.compile(r"_rf(\d+)_")
+
+
 def _alias(index: int) -> str:
     return f"_rf{index}_"
 
@@ -95,6 +99,10 @@ class RooFormula:
         }
         found = self._compiled(values)
         return found if np.ndim(found) else float(found)
+
+    def numbered(self) -> str:
+        """``formulaString()``: the formula RooFit compiles, its variables ``x[0]``, ``x[1]``."""
+        return ALIAS.sub(r"x[\1]", self.text)
 
     def GetTitle(self) -> str:
         return self.expression

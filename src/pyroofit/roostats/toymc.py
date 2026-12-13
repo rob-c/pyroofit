@@ -17,7 +17,9 @@ from typing import Any, ClassVar
 from pyroofit.cmdargs import RooCmdArg
 from pyroofit.collections import RooArgSet, as_list
 from pyroofit.messages import ERROR, INFO, PROGRESS, WARNING, log, log_plain, service
+from pyroofit.variables import RooRealVar
 
+from .detail import DetailedOutput
 from .sampling import SamplingDistribution
 
 __all__ = ["ToyMCSampler"]
@@ -198,24 +200,24 @@ class ToyMCSampler:
         at = RooArgSet(as_list(point)).snapshot()
         variables = RooArgSet(list(self._pdf.getVariables()))
         saved = variables.snapshot()
-        rows: list[list[float]] = []
-        weights: list[float] = []
+        found = DetailedOutput()
         tails, i = 0.0, 0
         while i < self._max_toys and not (tails >= self._tails and i + 1 > self._ntoys):
             self._progress(i, tails)
             variables.assign(saved)
             toy, weight = self.GenerateToyData(at, None, with_weight=True)
             variables.assign(self._point)
-            values = self._all_statistics(toy, variables)
+            first = self._all_statistics(toy, variables, found)
+            if len(found.now()) > len(self._statistics):
+                found.append(self._global or (), "globObs_")
             i += 1
-            if values[0] != values[0]:
-                log(None, WARNING, "Generation", f"skip: {values[0]:g}, {weight:g}")
+            if first != first:
+                log(None, WARNING, "Generation", f"skip: {first:g}, {weight:g}")
                 continue
-            rows.append(values)
-            weights.append(weight)
-            tails += self._in_tails(values[0], weight)
+            found.commit(weight)
+            tails += self._in_tails(first, weight)
         variables.assign(saved)
-        return self._as_data(rows, weights)
+        return found.data(self._name)
 
     def _progress(self, i: int, tails: float) -> None:
         """Every five hundred toys, how many - and in the tails, when toys run until enough are."""
@@ -230,42 +232,26 @@ class ToyMCSampler:
             return weight if weight >= 0.0 else 1.0
         return 0.0
 
-    def _all_statistics(self, data: Any, variables: Any, point: Any = None) -> list[float]:
-        """``EvaluateAllTestStatistics``: each statistic at the point, the model's variables put
-        back after each."""
+    def _all_statistics(self, data: Any, variables: Any, found: DetailedOutput,
+                        point: Any = None) -> float:  # fmt: skip
+        """``EvaluateAllTestStatistics``: each statistic at the point, with what detail it keeps,
+        the model's variables put back after each; the first one's value."""
         saved = variables.snapshot() if variables is not None else None
         point = self._point if point is None else point
-        found = []
-        for ts in self._statistics:
-            found.append(float(ts.Evaluate(data, RooArgSet(list(as_list(point))).snapshot())))
+        for i, ts in enumerate(self._statistics):
+            value = float(ts.Evaluate(data, RooArgSet(list(as_list(point))).snapshot()))
+            found.append([RooRealVar(f"{self._name}_TS{i}", ts.GetVarName(), value)])
+            detail = getattr(ts, "GetDetailedOutput", tuple)()  # a script's own may keep none
+            found.append(detail or (), f"{self._name}_TS{i}_")
             if saved is not None:
                 variables.assign(saved)
-        return found
+        return float(found.now()[0].getVal())
 
     def EvaluateAllTestStatistics(self, data: Any, poi: Any) -> Any:
-        from pyroofit.variables import RooRealVar
-
         variables = RooArgSet(list(self._pdf.getVariables())) if self._pdf is not None else None
-        values = self._all_statistics(data, variables, poi)
-        pairs = zip(self._statistics, values, strict=False)
-        return [RooRealVar(f"{self._name}_TS{i}", ts.GetVarName(), v)
-                for i, (ts, v) in enumerate(pairs)]  # fmt: skip
-
-    def _as_data(self, rows: list[list[float]], weights: list[float]) -> Any:
-        """``DetailedOutputAggregator::GetAsDataSet``: a column per statistic, weighted."""
-        import numpy as np
-
-        from pyroofit.data.dataset import RooDataSet
-        from pyroofit.variables import RooRealVar
-
-        columns = [RooRealVar(f"{self._name}_TS{i}", ts.GetVarName(), 0.0)
-                   for i, ts in enumerate(self._statistics)]  # fmt: skip
-        weight = RooRealVar("weight", "weight", 1.0)
-        made = RooDataSet(self._name, self._name, [*columns, weight], WeightVar="weight")
-        made._columns = {one.GetName(): np.array([r[i] for r in rows], dtype=np.float64)
-                         for i, one in enumerate(columns)}  # fmt: skip
-        made._weights = np.asarray(weights, dtype=np.float64)
-        return made
+        found = DetailedOutput()
+        self._all_statistics(data, variables, found, poi)
+        return found.now()
 
     # -- toys ---------------------------------------------------------------------
 

@@ -8,6 +8,7 @@ from contextvars import ContextVar
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from pyroofit._random import libm
 from pyroofit._special import log_gamma
@@ -36,7 +37,7 @@ class Plan:
             raise NotCompiled
         if not _squarable(nll):
             raise NotCompiled
-        weights = nll.w * nll.w if nll._weight_squared else nll.w
+        weights = nll.counted
         self.counts = weights.tolist()
         if not all(0. <= count <= 1e100 for count in self.counts):
             raise NotCompiled
@@ -54,7 +55,7 @@ class Plan:
         total = Kahan()
         for mu, count, factorial in zip(mus, self.counts, self.factorials, strict=False):
             term = 0. if abs(mu) < 1e-10 and abs(count) < 1e-10 else (
-                mu - count * float(libm.log(mu)) + factorial)
+                fmuladd(-count, float(libm.log(mu)), mu) + factorial)
             total.add(term)
         return total.total
 

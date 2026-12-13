@@ -3,7 +3,8 @@
 A density's integral in closed form is a formula RooFit chose - an ``erfc``
 in the upper tail for a Gaussian, where it is most precise - and a fit
 divides by it at every step, so these are those formulas, term for term.
-Each takes NumPy arrays or numbers.
+Each takes NumPy arrays or numbers, and a product added to something is rounded
+once where ROOT's compiler fuses the two.
 """
 
 from __future__ import annotations
@@ -86,7 +87,7 @@ def polynomial(coefs: list[Array], lowest: int, x: Array, pdf_mode: bool) -> Arr
     """``polynomial``: Horner's rule, times ``x`` to the lowest order, plus one for a density."""
     value = coefs[-1] if coefs else 0.0
     for c in reversed(coefs[:-1]):
-        value = c + x * value
+        value = fmuladd(x, value, c)
     value = value * x**lowest if lowest else value
     return value + (1.0 if pdf_mode and lowest > 0 else 0.0)
 
@@ -100,8 +101,8 @@ def polynomial_integral(
     bottom = top = coefs[-1] / float(denom)
     for c in reversed(coefs[:-1]):
         denom -= 1
-        bottom = c / float(denom) + low * bottom
-        top = c / float(denom) + high * top
+        bottom = fmuladd(low, bottom, c / float(denom))
+        top = fmuladd(high, top, c / float(denom))
     top = top * high ** (1 + lowest)
     bottom = bottom * low ** (1 + lowest)
     return top - bottom + ((high - low) if pdf_mode and lowest > 0 else 0.0)
@@ -113,10 +114,10 @@ def chebychev(coefs: list[Array], x: Array, low: float, high: float) -> Array:
     total: Array = 1.0
     last, curr = 1.0, xp
     twox = 2 * xp
-    curr, last = twox * curr - last, curr
+    curr, last = fmuladd(twox, curr, -last), curr
     for c in coefs:
-        total = total + last * c
-        curr, last = twox * curr - last, curr
+        total = fmuladd(last, c, total)
+        curr, last = fmuladd(twox, curr, -last), curr
     return total
 
 
@@ -130,7 +131,7 @@ def chebychev_integral(
     a = (full_low - mid) / half
     total: Array = b - a
     if coefs:
-        total = 0.5 * (b + a) * (b - a) * coefs[0] + total
+        total = fmuladd(0.5 * (b + a) * (b - a), coefs[0], total)
     if len(coefs) > 1:
         total = _chebychev_rest(coefs, a, b, total)
     return half * total
@@ -138,16 +139,16 @@ def chebychev_integral(
 
 def _chebychev_rest(coefs: list[Array], a: float, b: float, total: Array) -> Array:
     bcurr, blast, acurr, alast = b, 1.0, a, 1.0
-    acurr, alast = 2 * a * acurr - alast, acurr
-    bcurr, blast = 2 * b * bcurr - blast, bcurr
+    acurr, alast = fmuladd(2 * a, acurr, -alast), acurr
+    bcurr, blast = fmuladd(2 * b, bcurr, -blast), bcurr
     nminus1 = 1.0
     for c in coefs[1:]:
         term2 = (blast - alast) / nminus1
-        acurr, alast = 2 * a * acurr - alast, acurr
-        bcurr, blast = 2 * b * bcurr - blast, bcurr
+        acurr, alast = fmuladd(2 * a, acurr, -alast), acurr
+        bcurr, blast = fmuladd(2 * b, bcurr, -blast), bcurr
         nminus1 += 1
         term1 = (bcurr - acurr) / (nminus1 + 1.0)
-        total = 0.5 * (term1 - term2) * c + total
+        total = fmuladd(0.5 * (term1 - term2), c, total)
     return total
 
 
@@ -281,7 +282,8 @@ def cb_shape_integral(
 
 def _cb_log_tail(scale: float, lmin: float, lmax: float, n: float) -> float:
     """The tail's part for ``n`` near one, where its power becomes a logarithm."""
-    return float(scale * (lmin - lmax + 0.5 * (1.0 - n) * (lmin * lmin - lmax * lmax)))
+    squares = fmuladd(lmin, lmin, -(lmax * lmax))
+    return float(scale * fmuladd(0.5 * (1.0 - n), squares, lmin - lmax))
 
 
 def _cb_tail(tmin: float, tmax: float | None, sig: float, abs_alpha: float, n: float) -> float:
@@ -301,7 +303,8 @@ def bifurgauss_integral(low: float, high: float, mean: float, left: float, right
     xl, xr = math.sqrt(2.0) * left, math.sqrt(2.0) * right
     scale = 0.5 * math.sqrt(2 * math.pi)
     if high < mean:
-        return scale * left * (math.erf((high - mean) / xl) - math.erf((low - mean) / xl))
+        return scale * (left * (math.erf((high - mean) / xl) - math.erf((low - mean) / xl)))
     if low > mean:
-        return scale * right * (math.erf((high - mean) / xr) - math.erf((low - mean) / xr))
-    return scale * (right * math.erf((high - mean) / xr) - left * math.erf((low - mean) / xl))
+        return scale * (right * (math.erf((high - mean) / xr) - math.erf((low - mean) / xr)))
+    below = left * math.erf((low - mean) / xl)
+    return float(scale * fmuladd(right, math.erf((high - mean) / xr), -below))

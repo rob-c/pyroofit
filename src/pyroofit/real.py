@@ -214,6 +214,15 @@ class RooAbsReal(RooAbsArg):
 
         return integral(self, frozenset(names), ctx, rng)
 
+    def fraction(
+        self, names: frozenset[str], ctx: Context, nset: Any, rng: Any, norm_rng: Any = None
+    ) -> Any:
+        """The integral over ``names`` in ``rng`` of the value whose densities, if it is made of
+        any, are normalised over ``nset``."""
+        from .functions import NormalisedOver
+
+        return NormalisedOver(self, nset, norm_rng).integrate(names, ctx, rng)
+
     def isBinnedDistribution(self, obs: Any = None) -> bool:
         """Whether the value is a histogram's in the variables ``obs``: not, for most functions."""
         return False

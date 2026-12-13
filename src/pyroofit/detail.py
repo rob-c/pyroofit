@@ -259,7 +259,14 @@ def _node_of(value: Any) -> JSONNode:
 
 
 class Detail:
-    """``RooFit::Detail``: the classes RooFit's own writers build a document with."""
+    """``RooFit::Detail``: the classes RooFit's own writers build a document with, and the
+    function that makes a model ready for its observables (:mod:`.normset`)."""
 
     JSONNode = JSONNode
     JSONTree = JSONTree
+
+    @staticmethod
+    def compileForNormSet(arg: Any, normSet: Any) -> Any:
+        from .normset import compileForNormSet
+
+        return compileForNormSet(arg, normSet)

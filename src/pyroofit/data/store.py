@@ -18,6 +18,7 @@ from ..arg import RooAbsArg
 from ..collections import RooArgSet, as_list
 from ..persisting import Written
 from ..printing import RooPrintable, g, kArgs, kClassName, kName, kValue
+from . import errorcolumns
 
 __all__ = ["RooAbsData", "copies_of"]
 
@@ -38,6 +39,11 @@ class RooAbsData(RooPrintable, Written):
     #: ``RooAbsData::StorageType``: where a dataset keeps its events.
     Tree, Vector, Composite = 0, 1, 2
 
+    #: The name and title of its store, where those are not its own: the ones a file had it
+    #: under, or those it was made with before the dataset was renamed.
+    _store_name: str | None = None
+    _store_title: str | None = None
+
     @staticmethod
     def setDefaultStorageType(kind: int) -> None:
         """``setDefaultStorageType``: how datasets keep their events - here, as columns, always."""
@@ -55,6 +61,7 @@ class RooAbsData(RooPrintable, Written):
         self._columns: dict[str, np.ndarray[Any, Any]] = {
             one.GetName(): np.zeros(0) for one in self._vars
         }
+        self._errors = errorcolumns.cleared(self._vars)
         self._weights: np.ndarray[Any, Any] | None = None
         self._sumw2: np.ndarray[Any, Any] | None = None
         self._global_observables: RooArgSet | None = None
@@ -75,6 +82,12 @@ class RooAbsData(RooPrintable, Written):
 
     def ClassName(self) -> str:
         return type(self).__name__
+
+    def store_names(self) -> tuple[str, str]:
+        """The name and title of the store the events are in: the dataset's, unless it has its
+        own."""
+        name, title = self._store_name, self._store_title
+        return self._name if name is None else name, self._title if title is None else title
 
     def InheritsFrom(self, name: Any) -> bool:
         wanted = name if isinstance(name, str) else getattr(name, "__name__", str(name))
@@ -128,6 +141,7 @@ class RooAbsData(RooPrintable, Written):
         self._current = index
         for one in self._vars:  # every variable has its column, as long as the dataset
             one.load_value(self._columns[one.GetName()][index])
+        errorcolumns.loaded(self, index)
 
     def _leave_at_last(self, stop: Any = None) -> None:
         """Load the last event before ``stop``, as reading them one by one leaves a dataset."""
@@ -202,6 +216,8 @@ class RooAbsData(RooPrintable, Written):
             return True
         found.SetName(new)
         self._columns[new] = self._columns.pop(old)
+        if old in self._errors:
+            self._errors[new] = self._errors.pop(old)
         return False
 
     def addColumn(self, func: Any, adjustRange: bool = True) -> Any:
@@ -259,8 +275,8 @@ class RooAbsData(RooPrintable, Written):
 
     def printMultiline(self, contents: int, verbose: bool, indent: str) -> str:
         """The data store's lines: its name, how many events, and what variables."""
-        title = getattr(self, "_store_title", None)  # a store read from a file names itself
-        text = f"{indent}DataStore {self._name} ({self._title if title is None else title})\n"
+        name, title = self.store_names()
+        text = f"{indent}DataStore {name} ({title})\n"
         text += f"{indent}  Contains {self.numEntries()} entries\n"
         if not verbose:
             return text + f"{indent}  Observables {self._vars.printValue()}\n"

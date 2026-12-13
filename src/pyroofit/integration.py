@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 
 from .binning import evaluating
+from .channelnames import called, variable
 from .integratorconfig import DEFAULT_ROMBERG, RombergSettings
 from .messages import INFO, WARNING, log
 
@@ -281,8 +282,9 @@ def _say_numeric(func: Any, numeric: list[str], rng: Any, label: str) -> None:
     integrator = _integrator(func, numeric, rng)
     if integrator == "RooBinIntegrator" and _has_no_bins(func, numeric[0]):
         _say_no_bins(func, numeric[0])
-    log(func, INFO, "NumericIntegration", f"RooRealIntegral::init({label}) using numeric "
-        f"integrator {integrator} to calculate Int({','.join(numeric)})")  # fmt: skip
+    over = ",".join(map(variable, numeric))
+    log(func, INFO, "NumericIntegration", f"RooRealIntegral::init({called(label)}) using numeric "
+        f"integrator {integrator} to calculate Int({over})")  # fmt: skip
 
 
 def _integrator(func: Any, numeric: list[str], rng: Any) -> str:

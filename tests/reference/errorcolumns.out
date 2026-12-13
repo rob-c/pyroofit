@@ -1,0 +1,24 @@
+data 0 x 0 0.1 y 10 -0.2 0.3
+data 1 x 1 0.2 y 11 -0.4 0.6
+data 2 x 2 0.3 y 12 -0.6 0.9
+cut 0 x 1 0.2 y 11 -0.4 0.6
+cut 1 x 2 0.3 y 12 -0.6 0.9
+one 0 y 10 -0.2 0.3
+one 1 y 11 -0.4 0.6
+one 2 y 12 -0.6 0.9
+imported 0 x 0 0.1 y 10 -0.2 0.3
+imported 1 x 1 0.2 y 11 -0.4 0.6
+appended 0 x 0 0.1 y 10 -0.2 0.3
+appended 1 x 1 0.2 y 11 -0.4 0.6
+appended 2 x 2 0.3 y 12 -0.6 0.9
+appended 3 x 3 0.4 y 13 -0.8 1.2
+copied 0 x 3 0.4 y 13 -0.8 1.2
+copied 1 x 3 7 y 13 -8 9
+merged 0 x 0 0.1 y 10 -0.2 0.3 z 20 0.1
+merged 1 x 1 0.2 y 11 -0.4 0.6 z 21 0.2
+merged 2 x 2 0.3 y 12 -0.6 0.9 z 22 0.3
+merged 3 x 3 0.4 y 13 -0.8 1.2 z 23 0.4
+renamed 0 t 0 0.1 y 10 -0.2 0.3 z 20 0.1
+renamed 1 t 1 0.2 y 11 -0.4 0.6 z 21 0.2
+renamed 2 t 2 0.3 y 12 -0.6 0.9 z 22 0.3
+renamed 3 t 3 0.4 y 13 -0.8 1.2 z 23 0.4

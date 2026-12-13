@@ -8,6 +8,7 @@ from types import CodeType
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from ..functions import RooProduct
 from ..pdfs.histfactory import FlexibleInterpVar, ParamHistFunc, RooBinWidthFunction
@@ -111,8 +112,8 @@ class Program:
         for coefficient, func in zip(coefficients, funcs, strict=False):
             slot = self.emit(func, index)
             bound += self.bounds[coefficient] * self.bounds[slot]
-            result = self.add(f"({expression} + ({self.value(coefficient)} * {self.value(slot)}))",
-                              bound)
+            terms = f"{self.value(slot)}, {self.value(coefficient)}, {expression}"
+            result = self.add(f"_fmuladd({terms})", bound)
             expression = self.value(result)
         return expression, bound
 
@@ -176,7 +177,7 @@ class Program:
         result = ",".join(self.value(slot) for slot in slots)
         source += (f"\n\ndef predict():\n _v = [0.0] * {len(self.lines)}\n" + calls
                    + f"\n return ({result},)\n")
-        scope: dict[str, Any] = {"_refs": self.refs}
+        scope: dict[str, Any] = {"_refs": self.refs, "_fmuladd": fmuladd}
         exec(_compiled(source), scope)
         return scope["predict"], source
 

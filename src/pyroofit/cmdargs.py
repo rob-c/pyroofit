@@ -201,7 +201,8 @@ class Commands:
         self.given = [one for one in given if one.name]
         self._first: dict[str, RooCmdArg] = {}
         for one in self.given:
-            self._first[one.name] = one
+            if one.args != ("",) or one.name not in self._first:  # an empty string sets nothing
+                self._first[one.name] = one
 
     def warn_duplicates(self, context: str) -> None:
         """``RooCmdConfig::process``'s warning for each option given more than once."""

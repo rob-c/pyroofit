@@ -138,8 +138,7 @@ def _evaluated(nll: Any) -> float:
     columns = {name: float(values[0]) for name, values in nll.columns.items()}
     global_values = _global_context(nll._global_values)
     probability = _positive(_density(nll.pdf, columns, nll.nset))
-    weight = float(nll.w[0])
-    weight = weight * weight if nll._weight_squared else weight
+    weight = float(nll.counted[0])
     # The first Kahan addition starts at zero; constraints have their own ordered sum.
     total = 0.0 + (-weight * float(libm.log(probability)))
     return total + _constraints(nll, global_values) if nll.constraints else total

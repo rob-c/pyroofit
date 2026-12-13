@@ -74,7 +74,9 @@ MODULES = {
     "pdfs.histpdf": ["RooHistFunc", "RooHistPdf"],
     "pdfs.jeffreys": ["RooJeffreysPrior"],
     "pdfs.keys": ["RooKeysPdf"],
-    "pdfs.realsum": ["RooRealSumPdf"],
+    "pdfs.lagrangian": ["RooLagrangianMorphFunc"],
+    "pdfs.linear": ["RooLinearCombination"],
+    "pdfs.realsum": ["RooRealSumFunc", "RooRealSumPdf"],
     "pdfs.projected": ["RooProjectedPdf"],
     "pdfs.multivar": ["RooMultiVarGaussian"],
     "pdfs.histfactory": [

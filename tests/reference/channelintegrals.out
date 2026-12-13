@@ -1,0 +1,62 @@
+=== generic
+-- made
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_B_g2_Int[y]) using numeric integrator RooIntegrator1D to calculate Int(_B_y)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_A_g1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+-- again
+=== sums
+-- made
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_B_f3_Int[_B_y]) using numeric integrator RooIntegrator1D to calculate Int(_B_y)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f3_Int[y]) using numeric integrator RooIntegrator1D to calculate Int(_B_y)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_A_f1_Int[_A_x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_A_f2_Int[_A_x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f2_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+-- again
+=== sums not extended
+-- made
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f3_Int[y]) using numeric integrator RooIntegrator1D to calculate Int(_B_y)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f2_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+-- again
+=== product
+-- made
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_B_g2_Int[y]) using numeric integrator RooIntegrator1D to calculate Int(_B_y)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f2_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+-- again
+=== products
+-- made
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_B_f3_Int[_B_y]) using numeric integrator RooIntegrator1D to calculate Int(_B_y)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f3_Int[y]) using numeric integrator RooIntegrator1D to calculate Int(_B_y)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_A_f1_Int[_A_x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_A_f2_Int[_A_x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f2_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+-- again
+=== added
+-- made
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_B_g2_Int[y]) using numeric integrator RooIntegrator1D to calculate Int(_B_y)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f2_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_A_g1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+-- again
+=== mixed
+-- made
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(_B_g2_Int[y]) using numeric integrator RooIntegrator1D to calculate Int(_B_y)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f2_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(_A_x)
+-- again
+=== alone
+-- made
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f2_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(x)
+-- sum
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f2_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(x)
+-- exp
+-- made ep
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(g1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(x)
+-- made ap
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(f2_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(x)
+[#1] INFO:NumericIntegration -- RooRealIntegral::init(g1_Int[x]) using numeric integrator RooIntegrator1D to calculate Int(x)

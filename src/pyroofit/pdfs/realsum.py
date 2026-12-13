@@ -4,30 +4,29 @@ whole.
 Unlike a :class:`~.addpdf.RooAddPdf` of densities, the terms are functions -
 amplitudes, histograms - that need not be positive nor normalised; the
 sum is normalised by its integral, each term's integrated its own way.
+``RooRealSumFunc`` is the same sum as a function, which nothing normalises.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from pymaths.contraction import fmuladd
+
 from ..collections import alternated, as_list
 from ..pdf import CAN_BE_EXTENDED, CAN_NOT_BE_EXTENDED, RooAbsPdf
-from ..real import Context
+from ..real import Context, RooAbsReal
 from ..selection import active
 
-__all__ = ["RooRealSumPdf"]
+__all__ = ["RooRealSumFunc", "RooRealSumPdf"]
 
 
-class RooRealSumPdf(RooAbsPdf):
-    """``c1 f1 + c2 f2 + ...``, or with one coefficient fewer, the last ``1 - sum``."""
+class _Sum(RooAbsReal):
+    """The functions, their coefficients, and the sum of them: what both classes are."""
 
-    def __init__(
-        self, name: Any, title: Any, funcs: Any, coefs: Any, extended: bool = False
-    ) -> None:
-        super().__init__(name, title)
+    def _sum_of(self, funcs: Any, coefs: Any) -> None:
         self.funcs = self._list_proxy("!funcList", as_list(funcs))
         self.coefs = self._list_proxy("!coefList", as_list(coefs))
-        self._extended = bool(extended)
 
     def servers(self) -> list[Any]:
         """The functions and their coefficients in turn, as RooFit adds them to the list."""
@@ -43,7 +42,7 @@ class RooRealSumPdf(RooAbsPdf):
         total: Any = 0.0
         for coef, func in zip(self._coefficients(ctx), self.funcs, strict=False):
             if active(func):  # RooRealSumPdf::evaluate adds only the components selected
-                total = total + coef * func.compute(ctx)
+                total = fmuladd(func.compute(ctx), coef, total)
         return total
 
     def plot_sampling_hint(self, name: str, xlo: float, xhi: float) -> Any:
@@ -58,34 +57,27 @@ class RooRealSumPdf(RooAbsPdf):
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
         total: Any = 0.0
         for coef, func in zip(self._coefficients(ctx), self.funcs, strict=False):
+            if not active(func):
+                continue
             part = names & func.dependents()
-            total = total + coef * (func.integrate(part, ctx, rng) if part else func.compute(ctx))
+            term = func.integrate(part, ctx, rng) if part else func.compute(ctx)
+            total = fmuladd(term, coef, total)
         return total
 
     def announce_inner(self, names: frozenset[str], rng: Any) -> None:
         """Each term's integral, made - and, where numerical, said - as the sum's is made: of
-        the terms a plot of some components draws, when it is that plot's projection. A binned
-        sum's integral is RooBinIntegrator's, of the sum as a whole, and makes none."""
+        the terms a plot of some components draws, when it is that plot's projection. A sum
+        told to be integrated numerically - HistFactory's - is as a whole, and makes none."""
+        from ..channelnames import made_before
         from ..integration import announce
-        from ..selection import active
 
-        if self.isBinnedDistribution(frozenset(names)):  # summed bin by bin, as a whole
+        if self.getForceNumInt():
             return
-        for func in self.funcs:
-            part = frozenset(names) & func.dependents()
-            if part and active(func):
-                announce(func, part, rng)
-
-    def extendMode(self) -> int:
-        return CAN_BE_EXTENDED if self._extended else CAN_NOT_BE_EXTENDED
-
-    def expected(self, nset: Any, rng: Any = None, fit: bool = False) -> float:
-        """``getNorm(nset)``: the integral a normalised value divides by - made, and said, the
-        first time, as the normalisation cache makes it."""
-        names = frozenset(nset or ())
-        if names and not fit and not rng:
-            self._announce_norm(names & self.dependents())
-        return float(self.norm({}, names, rng))
+        with made_before():
+            for func in self.funcs:
+                part = frozenset(names) & func.dependents()
+                if part and active(func):
+                    announce(func, part, rng)
 
     def bin_boundaries(self, name: str) -> Any:
         """``binBoundaries``: every term's boundaries, merged."""
@@ -107,3 +99,33 @@ class RooRealSumPdf(RooAbsPdf):
         if len(self.funcs) > len(self.coefs):
             parts.append(f"[%] * {self.funcs[len(self.coefs)].GetName()}")
         return " + ".join(parts) + " "
+
+
+class RooRealSumFunc(_Sum):
+    """``c1 f1 + c2 f2 + ...``, or with one coefficient fewer, the last ``1 - sum``."""
+
+    def __init__(self, name: Any, title: Any, funcs: Any, coefs: Any) -> None:
+        super().__init__(name, title)
+        self._sum_of(funcs, coefs)
+
+
+class RooRealSumPdf(_Sum, RooAbsPdf):
+    """The sum as a density, normalised as a whole."""
+
+    def __init__(
+        self, name: Any, title: Any, funcs: Any, coefs: Any, extended: bool = False
+    ) -> None:
+        super().__init__(name, title)
+        self._sum_of(funcs, coefs)
+        self._extended = bool(extended)
+
+    def extendMode(self) -> int:
+        return CAN_BE_EXTENDED if self._extended else CAN_NOT_BE_EXTENDED
+
+    def expected(self, nset: Any, rng: Any = None, fit: bool = False) -> float:
+        """``getNorm(nset)``: the integral a normalised value divides by - made, and said, the
+        first time, as the normalisation cache makes it."""
+        names = frozenset(nset or ())
+        if names and not fit and not rng:
+            self._announce_norm(names & self.dependents())
+        return float(self.norm({}, names, rng))

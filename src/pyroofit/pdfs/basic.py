@@ -15,7 +15,7 @@ import numpy as np
 
 from pyroofit._random import libm
 
-from .. import kernels
+from .. import batchforms, kernels
 from .. import mathsfuncs as mf
 from ..pdf import RooAbsPdf, check_range
 from ..real import Context
@@ -133,7 +133,8 @@ class RooPolynomial(RooAbsPdf):
         coefs = [c.compute(ctx) for c in self.coefs]
         if not coefs:
             return 1.0 if self._lowest else 0.0
-        return mf.polynomial(coefs, self._lowest, self.x.compute(ctx), True)
+        formula = batchforms.polynomial if kernels.active() else mf.polynomial
+        return formula(coefs, self._lowest, self.x.compute(ctx), True)
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return frozenset([self.x.GetName()]) & names
@@ -281,8 +282,8 @@ class RooPowerSum(RooAbsPdf):
         from ..collections import as_list
 
         self.x = self._proxy("x", ref(x))
-        self._coefs = [self._proxy(f"coef{i}", ref(one)) for i, one in enumerate(as_list(coefList))]
-        self._exps = [self._proxy(f"exp{i}", ref(one)) for i, one in enumerate(as_list(expList))]
+        self._coefs = self._list_proxy("coefList", [ref(one) for one in as_list(coefList)])
+        self._exps = self._list_proxy("expList", [ref(one) for one in as_list(expList)])
         if len(self._coefs) != len(self._exps):
             raise ValueError(
                 "RooPowerSum needs one exponent for every coefficient; "
@@ -303,7 +304,7 @@ class RooPowerSum(RooAbsPdf):
 
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
         low, high = self.x.getMin(rng), self.x.getMax(rng)
-        if not self._coefs:
+        if not len(self._coefs):
             return high - low
         total: Any = 0.0
         for coef, exp in zip(self._coefs, self._exps, strict=True):

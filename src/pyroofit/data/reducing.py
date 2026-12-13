@@ -14,6 +14,7 @@ import numpy as np
 
 from ..cmdargs import RooCmdArg, commands
 from ..collections import as_list
+from . import errorcolumns
 
 __all__ = ["reduced"]
 
@@ -69,6 +70,7 @@ def reduced(data: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
     made.__dict__.update(data.__dict__)
     made._vars = copies_of(variables)
     made._columns = {one.GetName(): data.column(one.GetName())[keep] for one in variables}
+    made._errors = errorcolumns.taken(variables, data, keep)
     made._weights = _part(data._weights, keep)
     made._sumw2 = _part(data._sumw2, keep)
     if getattr(data, "_weight_var", None) is not None:

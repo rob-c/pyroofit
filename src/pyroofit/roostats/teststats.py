@@ -87,10 +87,12 @@ def fit_as_args(fit: Any, prefix: str, pulls: bool = False) -> list[Any]:
     initial = fit.floatParsInit()
     for par in fit.floatParsFinal():
         name = f"{prefix}{par.GetName()}"
-        made = RooRealVar(name, f"{prefix}{par.GetTitle()}", par.getVal())
-        made.setError(par.getError())
+        made = par.clone(name)
+        made.SetTitle(f"{prefix}{par.GetTitle()}")
+        made.setAttribute("StoreError")
         found.append(made)
         if pulls:
+            made.setAttribute("StoreAsymError")
             error, truth = par.getError(), initial.find(par.GetName()).getVal()
             pull = (par.getVal() - truth) / error if error > 0 else 0.0
             found.append(RooRealVar(f"{name}_pull", f"{name}_pull", pull))

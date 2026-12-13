@@ -165,6 +165,24 @@ class RooSimultaneous(RooAbsPdf):
                     found.append(term)
         return found
 
+    def announce_channels(self, names: frozenset[str], rng: Any, extended: bool) -> None:
+        """The integrals each channel's likelihood is first evaluated with, the last channel's
+        first. The number of events a sum of functions expects is its integral too - one made
+        after the channel was renamed, so called otherwise than the one normalising it."""
+        from ..channelnames import in_channel
+        from ..fitting.binned import binned_part
+        from ..fitting.tracing import announce_parts
+
+        for label, pdf in reversed(self.channels.items()):
+            if binned_part(pdf) is not None:
+                continue
+            counted = _counted(pdf)
+            if extended and counted.InheritsFrom("RooRealSumPdf"):
+                with in_channel(label, after=True):
+                    counted.announce_inner(names, rng)
+            with in_channel(label):
+                announce_parts(pdf, names & pdf.dependents(), rng)
+
     def channel_terms(self, nll: Any) -> float:
         """The likelihood of each channel's events, and ``N log(channels)``, summed."""
         states = np.asarray(nll.columns[self.index.GetName()])
@@ -192,6 +210,13 @@ class RooSimultaneous(RooAbsPdf):
 
     def printMetaArgs(self) -> str:
         return ""
+
+
+def _counted(pdf: Any) -> Any:
+    """The density that says how many events a channel expects: a product's one that can."""
+    if not pdf.InheritsFrom("RooProdPdf"):
+        return pdf
+    return next((one for one in pdf.pdfList() if one.canBeExtended()), pdf)
 
 
 class _Projection(RooAbsPdf):

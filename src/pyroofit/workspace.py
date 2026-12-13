@@ -169,11 +169,31 @@ class RooWorkspace(RooPrintable, Written):
         self._nodes[node.GetName()] = node
         if hasattr(node, "formula"):
             _named_originals(node.actual)
-        held = getattr(node, "dataHist", None)
-        if callable(held) and held() is not None:  # a RooHistFunc's data: embedded here
-            self._embedded.setdefault(held().GetName(), held())
+        for basis in getattr(node, "_basis_list", ()):
+            _named_originals(basis.actual)
+        if hasattr(node, "use_data"):
+            self._embed(node)
         if not silent:
             self._say_import(f"importing {_class_and_name(node)}")
+
+    def _embed(self, node: Any) -> None:
+        """``importWorkspaceHook``: the histogram a ``RooHistFunc`` reads its values from, kept
+        beside the model - the one there is, if it is the same, and under the name of both if
+        another has its name. ROOT says so even of an import it was asked to be silent of."""
+        data = node.dataHist()
+        name = data.GetName()
+        there = self._embedded.get(name)
+        if there is not None and _same_contents(there, data):
+            node.use_data(there)
+            return
+        self._say_import(f"importing dataset {name}")
+        if there is not None:
+            beside = f"{name}_{node.GetName()}"
+            log(self, INFO, "ObjectHandling", f"RooWorkSpace::import({self._name}) changing name "
+                f"of dataset from  {name} to {beside}")  # fmt: skip
+            data = _renamed(data, beside)
+            node.use_data(data)
+        self._embedded[data.GetName()] = data
 
     def _recycling(self, top: Any, silent: bool) -> list[str]:
         """The nodes of an import that uses the workspace's own where it has them, in ROOT's
@@ -200,6 +220,11 @@ class RooWorkspace(RooPrintable, Written):
             if node.GetName() in self._nodes
             and (node.isFundamental() or (fresh is not None and node.GetName() not in fresh))
         }
+        for node in top._walk():  # a histogram's variables are its own, and so are their bins
+            if hasattr(node, "use_data"):
+                data = node.dataHist()
+                kept.setdefault(id(data), _copied_data(data))
+        _one_of_each_name(top, kept)
         return copy.deepcopy(top, kept)
 
     def step_aside(self, names: list[str], suffix: str) -> None:
@@ -304,13 +329,26 @@ class RooWorkspace(RooPrintable, Written):
         return self._kind("RooCategory")
 
     def allPdfs(self) -> RooArgSet:
-        return self._kind("RooAbsPdf")
+        """Every density but the resolution models, which have a list of their own."""
+        return RooArgSet([one for one in self._kind("RooAbsPdf")
+                          if not one.InheritsFrom("RooResolutionModel")])  # fmt: skip
+
+    def allResolutionModels(self) -> RooArgSet:
+        """Those as they were made, and not what a decay convolved with a basis of its own."""
+        return RooArgSet([one for one in self._kind("RooResolutionModel") if one._basis is None])
 
     def allFunctions(self) -> RooArgSet:
         return RooArgSet([n for n in self._nodes.values() if is_function(n)])
 
     def allData(self) -> list[Any]:
         return list(self._data.values())
+
+    def allEmbeddedData(self) -> list[Any]:
+        return list(self._embedded.values())
+
+    def allGenericObjects(self) -> list[Any]:
+        """What was imported that is neither a node nor data: a ``ModelConfig``, a histogram."""
+        return list(self._generic.values())
 
     def components(self) -> RooArgSet:
         return RooArgSet(list(self._nodes.values()))
@@ -385,7 +423,11 @@ class RooWorkspace(RooPrintable, Written):
         return str(name) in self._snapshots
 
     def getSnapshot(self, name: str) -> Any:
-        return RooArgSet(list(self._snapshots.get(str(name), [])))
+        return RooArgSet(list(self._snapshots.get(str(name), [])), str(name))
+
+    def getSnapshots(self) -> list[RooArgSet]:
+        """Every snapshot, as a set of its name."""
+        return [RooArgSet(list(saved), name) for name, saved in self._snapshots.items()]
 
     def _resolve(self, params: Any) -> list[Any]:
         if isinstance(params, str):
@@ -428,6 +470,43 @@ def _renamed(data: Any, name: str) -> Any:
     made = copy.copy(data)
     made.SetName(name)
     return made
+
+
+def _one_of_each_name(top: Any, copies: dict[int, Any]) -> None:
+    """The copies of nodes that share a name made one, as a deep clone finds each node it has by
+    name: channels made apart each with a parameter of their own called ``alpha`` share it once
+    they are in a workspace."""
+    import copy
+
+    walked = list(top._walk())
+    first: dict[str, Any] = {}
+    for node in walked:
+        first.setdefault(node.GetName(), node)
+    others = [node for node in walked if first[node.GetName()] is not node]
+    shared = {node.GetName() for node in others if id(node) not in copies}
+    settled: set[str] = set()
+
+    def settle(name: str) -> None:  # what a node is made of before the node itself
+        if name in settled:
+            return
+        settled.add(name)
+        for server in first[name].servers():
+            settle(server.GetName())
+        if name in shared:
+            made = copy.deepcopy(first[name], copies)
+            copies.update({id(node): made for node in others if node.GetName() == name})
+
+    if shared:
+        settle(top.GetName())
+
+
+def _same_contents(one: Any, other: Any) -> bool:
+    """``RooHistFunc::areIdentical``: the same bins of the same variables, to 1e-8."""
+    return (
+        [v.GetName() for v in one.get()] == [v.GetName() for v in other.get()]
+        and one.numEntries() == other.numEntries()
+        and bool((abs(one.weights() - other.weights()) <= 1e-8).all())
+    )
 
 
 def _copied_data(data: Any) -> Any:

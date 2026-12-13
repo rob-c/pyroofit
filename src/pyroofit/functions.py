@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 
+from . import batchforms, kernels
 from . import mathsfuncs as mf
 from .collections import as_list
 from .formula import RooFormula
@@ -38,6 +39,17 @@ class RooFormulaVar(RooAbsReal):
         self._expression = expression or str(title)
         self.formula = RooFormula(self._expression, dependents)
         self.actual = self._list_proxy("actualVars", self.formula.actual())
+        self._shown = self.formula.numbered() if dependents else self._expression
+
+    def redirected(self) -> None:
+        """``redirectServersHook``: one given other inputs - in a copy of a tree, or in a
+        workspace - shows the formula as it was written."""
+        self._shown = self._expression
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Any:
+        made = super().__deepcopy__(memo)
+        made.redirected()
+        return made
 
     def compute(self, ctx: Context) -> Any:
         return self.formula.evaluate(ctx, self.actual)
@@ -47,16 +59,44 @@ class RooFormulaVar(RooAbsReal):
         return self.formula.evaluate(ctx, self.actual, nset)
 
     def printMetaArgs(self) -> str:
-        return f'formula="{self._expression}" '
+        return f'formula="{self._shown}" '
 
     def expression(self) -> str:
-        return self._expression
+        """``expression()``: each variable by its number, ``x[0]``, until given other inputs."""
+        return self._shown
 
     def dependents_list(self) -> list[Any]:
         return list(self.actual)
 
+    def bin_boundaries(self, name: str) -> Any:
+        """``binBoundaries``: the first input's that has any."""
+        from .pdfs.histfactory import _boundaries_of
+
+        return _boundaries_of(self.actual, name)
+
     def state_word(self) -> str:
         return "Clean"
+
+
+class NormalisedOver(RooAbsReal):
+    """A function at one normalisation set, for a ``RooRealIntegral`` given one to integrate."""
+
+    def __init__(self, func: Any, nset: Any, rng: Any = None) -> None:
+        super().__init__(func.GetName(), func.GetTitle())
+        self._func = self._proxy("function", func)
+        self._nset, self._rng = nset, rng
+
+    def compute(self, ctx: Context) -> Any:
+        return self._func.value(ctx, self._nset, self._rng)
+
+    def getIntegratorConfig(self) -> Any:
+        """The function's own: it is the one that was told how it is to be integrated."""
+        return self._func.getIntegratorConfig()
+
+    def bin_boundaries(self, name: str) -> Any:
+        from .pdfs.histfactory import _boundaries_of
+
+        return _boundaries_of([self._func], name)
 
 
 class RooPolyVar(RooAbsReal):
@@ -73,10 +113,16 @@ class RooPolyVar(RooAbsReal):
         self._lowest = max(int(lowestOrder), 0)
 
     def compute(self, ctx: Context) -> Any:
-        coefs = [c.compute(ctx) for c in self.coefs]
+        return self.value(ctx)
+
+    def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
+        """The polynomial of its coefficients' values for ``nset``, as RooFit's proxies pass
+        the set on to each: a density among them is normalised."""
+        coefs = [c.value(ctx, nset) for c in self.coefs]
         if not coefs:
             return 0.0
-        return mf.polynomial(coefs, self._lowest, self.x.compute(ctx), False)
+        formula = batchforms.polynomial if kernels.active() else mf.polynomial
+        return formula(coefs, self._lowest, self.x.compute(ctx), False)
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return frozenset([self.x.GetName()]) & names
@@ -96,9 +142,13 @@ class RooProduct(RooAbsReal):
         self.terms = self._list_proxy("compRSet", as_list(terms))
 
     def compute(self, ctx: Context) -> Any:
+        return self.value(ctx)
+
+    def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
+        """The product of its terms' values for ``nset``: a density among them is normalised."""
         found: Any = 1.0
         for term in self.terms:
-            found = found * term.compute(ctx)
+            found = found * term.value(ctx, nset)
         return found
 
     def printArgs(self) -> str:
@@ -168,8 +218,18 @@ class RooAddition(RooAbsReal):
         self.terms = self._list_proxy("!set", as_list(terms))
 
     def compute(self, ctx: Context) -> Any:
-        values = [term.compute(ctx) for term in self.terms]
+        return self.value(ctx)
+
+    def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
+        """The sum of its terms' values for ``nset``: a density among them is normalised."""
+        values = [term.value(ctx, nset) for term in self.terms]
         return np.sum(np.broadcast_arrays(*values), axis=0) if values else 0.0
+
+    def fraction(
+        self, names: frozenset[str], ctx: Context, nset: Any, rng: Any, norm_rng: Any = None
+    ) -> Any:
+        """RooFit integrates a sum a term at a time, and does not tell the terms the set."""
+        return self.integrate(names, ctx, rng)
 
     def printArgs(self) -> str:
         return "[ " + " + ".join(term.GetName() for term in self.terms) + " ]"

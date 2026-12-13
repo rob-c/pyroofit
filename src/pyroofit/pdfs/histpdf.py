@@ -139,6 +139,10 @@ class _Histogram:
     def dataHist(self) -> Any:
         return self.data
 
+    def use_data(self, data: Any) -> None:
+        """Another histogram of the same axes to read: the workspace's own of this one."""
+        self.data = data
+
     def bin_index(self, ctx: Context) -> Any:
         """``getBin``: the histogram's bin the observables are in, or -1 outside it."""
         columns = {k: np.atleast_1d(v) for k, v in self._columns(ctx).items()}

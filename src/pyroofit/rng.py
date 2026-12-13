@@ -67,6 +67,13 @@ class Generator:
     def GetSeed(self) -> int:
         return int(self.engine.get_seed())
 
+    def state(self) -> Any:
+        """Where the generator is in its sequence, for :meth:`set_state` to put it back to."""
+        return self.engine.state
+
+    def set_state(self, state: Any) -> None:
+        self.engine.set_state(state)
+
     # the lower-case names the engine has, for code that takes either
     def rndm(self, n: Any = None) -> Any:
         return self.engine.rndm(n)

@@ -18,7 +18,7 @@ from typing import Any
 
 from ..messages import WARNING, log
 from ..rng import generator
-from .contexts import Context
+from .contexts import Context, sampled
 
 __all__ = ["AcceptRejectContext"]
 
@@ -62,7 +62,7 @@ class AcceptRejectContext(Context):
     def __init__(self, pdf: Any, names: frozenset[str], conditional: frozenset[str],
                  label: str | None = None) -> None:  # fmt: skip
         super().__init__(pdf, names)
-        self.order = [one for one in pdf.leaves() if one.GetName() in names]
+        self.order = sampled(pdf, names)
         found = [one for one in pdf.leaves() if one.GetName() in conditional]
         self.label = label or f"{pdf.GetName()}_AccRej"
         from .samplerconfig import trial_counts

@@ -20,7 +20,7 @@ draws numbers too - before the first event is drawn, as in RooFit.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from functools import partial
 from typing import Any
 
@@ -29,7 +29,35 @@ import numpy as np
 from ..pdfs.prodcond import terms
 from ..rng import generator
 
-__all__ = ["Context", "DirectContext", "context_for"]
+__all__ = ["Asked", "Context", "DirectContext", "context_for", "sampled"]
+
+
+class Asked(frozenset[str]):
+    """The names of the observables to generate, and the order they were asked for in.
+
+    The order is whose random number is whose when they are sampled together. It is lost, as
+    it is in RooFit, once a product has shared the observables out among its factors.
+    """
+
+    order: tuple[str, ...]
+
+    def __new__(cls, names: Iterable[str]) -> Asked:
+        listed = tuple(names)
+        made = super().__new__(cls, listed)
+        made.order = listed
+        return made
+
+
+def sampled(pdf: Any, names: frozenset[str], direct: frozenset[str] = frozenset()) -> list[Any]:
+    """``RooGenContext``'s ``_otherVars``: the observables sampled, not drawn by the density.
+
+    Those it could not have drawn safely are first and those it might have but cannot are
+    after them, each lot in the order asked for - or the density's own, for want of one.
+    """
+    found = {one.GetName(): one for one in pdf.leaves() if one.GetName() in names}
+    order = [one for one in getattr(names, "order", ()) if one in found] or list(found)
+    safe = {one: _direct_safe(pdf, one) for one in order if one not in direct}
+    return [found[one] for one in sorted(safe, key=safe.__getitem__)]
 
 
 class Context:
@@ -61,8 +89,7 @@ class NumericContext(Context):
         from .samplerconfig import sampler
 
         super().__init__(pdf, names)
-        self.order = [one for one in pdf.leaves() if one.GetName() in names]
-        self.order.sort(key=lambda one: one.GetName() in last)
+        self.order = sorted(sampled(pdf, names), key=lambda one: one.GetName() in last)
         keys = [one.GetName() for one in self.order]
 
         norm = pdf.norm({}, names)  # constant while the parameters are: RooFit caches it too
@@ -78,6 +105,15 @@ class NumericContext(Context):
     def event(self, remaining: int) -> dict[str, float]:
         point = self.sampler.generate(remaining)
         return {one.GetName(): float(v) for one, v in zip(self.order, point, strict=False)}
+
+    def events(self, count: int) -> dict[str, Any] | None:
+        """All ``count`` events, a column for each observable, from a sampler that can make
+        them together - ``None`` from one whose events each depend on how the last went."""
+        many = getattr(self.sampler, "generate_many", None)
+        if many is None:
+            return None
+        points = many(count)
+        return {one.GetName(): points[:, i] for i, one in enumerate(self.order)}
 
     @property
     def resample_ratio(self) -> float:
@@ -142,7 +178,7 @@ class MixedContext(Context):
 
         super().__init__(pdf, names)
         self.code, self.direct = code, direct
-        self.order = [one for one in pdf.leaves() if one.GetName() in names - direct]
+        self.order = sampled(pdf, names, direct)
         keys = [one.GetName() for one in self.order]
         announce(pdf, names, normalising=True)  # the accept-reject function's own integral
 

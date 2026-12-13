@@ -15,6 +15,7 @@ import math
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from pyroofit._random import libm
 
@@ -49,7 +50,7 @@ def _away(x: float, gamma: float, inverse: float, mu: float, lgamma: float) -> f
     if not 0.0 < scaled < math.inf:
         return None
     logged = kernels.fast_log(scaled)
-    exponent = -lgamma - scaled + logged * (gamma - 1)
+    exponent = fmuladd(logged, gamma - 1, -lgamma - scaled)
     if not math.isfinite(exponent):
         return None
     return float(kernels.fast_exp(exponent)) * inverse
@@ -85,7 +86,7 @@ def _kernel(x: Any, gamma: Any, beta: Any, mu: Any) -> Any:
     inverse = 1.0 / beta
     scaled = (x - mu) * inverse
     logged = kernels.fast_log(np.where(away, scaled, 1.0))
-    found = kernels.fast_exp(out - scaled + logged * (gamma - 1)) * inverse
+    found = kernels.fast_exp(fmuladd(logged, gamma - 1, out - scaled)) * inverse
     return np.where(away, found, out)
 
 

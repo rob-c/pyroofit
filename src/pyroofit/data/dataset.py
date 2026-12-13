@@ -20,6 +20,7 @@ from ..cmdargs import Commands, _warned_slices, commands
 from ..collections import RooArgSet, as_list
 from ..messages import ERROR, INFO, WARNING, log
 from ..printing import g
+from . import errorcolumns
 from .store import RooAbsData, copies_of
 
 __all__ = ["RooDataSet"]
@@ -118,9 +119,6 @@ def _held(one: Any, values: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
 class RooDataSet(RooAbsData):
     """Unbinned events, each with a value of every variable and, optionally, a weight."""
 
-    #: The title of its store, where that is not its own: the one a file had it under, or that of
-    #: the dataset its events were imported from.
-    _store_title: str | None = None
     #: The weight, and the squared weight, of the event loaded last.
     _loaded: tuple[float, float] = (1.0, 1.0)
 
@@ -172,8 +170,7 @@ class RooDataSet(RooAbsData):
 
     def _titled_after(self, source: Any) -> None:
         """``RooVectorDataStore::loadValues`` names the store after the one it copied."""
-        title = getattr(source, "_store_title", None)
-        self._store_title = source.GetTitle() if title is None else title
+        self._store_title = source.store_names()[1]
 
     def weight(self) -> float:
         """The weight of the event loaded last: adding one loads its values, not its weight."""
@@ -188,6 +185,7 @@ class RooDataSet(RooAbsData):
         """Take in a tree's or a dataset's events, skipping those a variable cannot hold."""
         if isinstance(source, RooAbsData):
             self._columns = {one.GetName(): _held_by(one, source) for one in self._vars}
+            self._errors = errorcolumns.taken(self._vars, source, slice(None))
             self._titled_after(source)
             keep = np.ones(source.numEntries(), dtype=bool)
         else:
@@ -243,6 +241,7 @@ class RooDataSet(RooAbsData):
         return keep
 
     def _keep(self, keep: np.ndarray[Any, Any]) -> None:
+        self._errors = errorcolumns.taken(self._vars, self, keep)
         self._columns = {k: v[keep] for k, v in self._columns.items()}
         if self._weights is not None:
             self._weights = self._weights[keep]
@@ -304,6 +303,7 @@ class RooDataSet(RooAbsData):
             one.load_value(value)
             if found is not None and hasattr(found, "_asym"):  # the row's errors go with it
                 one._error, one._asym = found._error, found._asym
+        errorcolumns.added(self)
         if self._weight_var is not None:
             self._weights = np.append(self.weights()[: self.numEntries() - 1], float(weight))
         elif weight != 1.0 or weightError != 0.0:
@@ -331,6 +331,7 @@ class RooDataSet(RooAbsData):
                 if self._vars.find(one.GetName()) is None:
                     self._vars.add(one.clone(one.GetName()) if one.isFundamental() else one)
                     self._columns[one.GetName()] = other.column(one.GetName()).copy()
+                    self._errors.update(errorcolumns.taken([one], other, slice(None)))
         self._weights = self._sumw2 = None
         return False
 
@@ -364,10 +365,13 @@ class RooDataSet(RooAbsData):
                 one.load_value(float(self._columns[one.GetName()][-1]))
 
     def append(self, other: RooDataSet) -> None:
+        errors = errorcolumns.taken(self._vars, other, slice(None))
+        kept = errorcolumns.taken(self._vars, self, slice(None))
         self.add_columns(
             {one.GetName(): other.column(one.GetName()) for one in self._vars},
             other.weights() if self.isWeighted() else None,
         )
+        self._errors = {name: np.concatenate([rows, errors[name]]) for name, rows in kept.items()}
         for one in (other, self):
             one._leave_at_last()
 

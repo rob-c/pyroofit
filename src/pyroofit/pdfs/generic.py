@@ -7,7 +7,6 @@ observables whenever it is normalised, announcing so once per integral.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from ..formula import RooFormula
@@ -32,8 +31,7 @@ class RooGenericPdf(RooAbsPdf):
         return self.formula.evaluate(ctx, self.actual)
 
     def printMetaArgs(self) -> str:
-        expression = re.sub(r"_rf(\d+)_", r"x[\1]", self.formula.text)
-        return f'formula="{expression}" '
+        return f'formula="{self.formula.numbered()}" '
 
     def expression(self) -> str:
         return self._expression

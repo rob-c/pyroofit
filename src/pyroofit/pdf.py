@@ -28,6 +28,7 @@ from .messages import WARNING, log
 from .nanpack import pack
 from .printing import g, kInline, kName, kValue
 from .real import Context, RooAbsReal, names_in, value_of
+from .selection import selecting
 
 if TYPE_CHECKING:
     from .numgenconfig import RooNumGenConfig
@@ -166,7 +167,8 @@ class RooAbsPdf(RooAbsReal):
             cached = self.__dict__.get("_norm_cache")
             if key is not None and cached is not None and cached[0] == key:
                 return cached[1]
-            found = self.integrate(names, ctx, rng)
+            with selecting(None):  # ``GlobalSelectComponentRAII``
+                found = self.integrate(names, ctx, rng)
         if key is not None:
             self.__dict__["_norm_cache"] = (key, found)
         return found
@@ -223,6 +225,25 @@ class RooAbsPdf(RooAbsReal):
         top = self.integrate(names, ctx, rng)
         return top / self.norm(ctx, nset, norm_rng)
 
+    def whole(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
+        """The integral over ``names`` in ``rng`` of the density normalised there: one.
+
+        Several ranges, ``"left,right"``, are each integrated and divided by the integral over
+        them all, and the sum of those is what RooFit has for one - or a bit from it.
+        """
+        parts = str(rng).split(",")
+        if len(parts) == 1 and not self.shares_out():
+            return 1.0
+        total: Any = 0.0
+        for part in parts:
+            total = total + self.fraction(names, ctx, names, part, rng)
+        return total
+
+    def shares_out(self) -> bool:
+        """Whether it is a sum of normalised densities, whose fractions are rounded to their
+        sum."""
+        return False
+
     def normalized_name(self, observables: Any, rng: Any = None) -> str:
         """``RooNormalizedPdf``'s name: ``g_over_g_Int[x]``, or ``g_over_g_Int[x|left,right]``."""
         from .integration import integral_name
@@ -272,7 +293,7 @@ class RooAbsPdf(RooAbsReal):
             extra = math.nan
         elif doOffset:
             ratio = math.log(expected) - math.log(observed)
-            extra = (expected - observed) - observed * ratio
+            extra = fmuladd(-observed, ratio, expected - observed)
         else:
             extra = fmuladd(-observed, math.log(expected), expected)
         if sumw2 != 0.0:

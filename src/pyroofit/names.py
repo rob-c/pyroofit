@@ -28,6 +28,16 @@ COLOURS = {
     "kAzure": 860,
     "kViolet": 880,
     "kPink": 900,
+    # The palettes for people who do not see every colour, in their order in Rtypes.h.
+    **{
+        f"k{name}": number
+        for number, name in enumerate(
+            "Grape Brown Ash P6Blue P6Yellow P6Red P6Grape P6Gray P6Violet P8Blue P8Orange P8Red "
+            "P8Pink P8Green P8Cyan P8Azure P8Gray P10Blue P10Yellow P10Red P10Gray P10Violet "
+            "P10Brown P10Orange P10Green P10Ash P10Cyan".split(),
+            100,
+        )
+    },
 }
 #: ``ELineStyle`` from ROOT's TAttLine.h.
 LINES = {
@@ -57,6 +67,16 @@ MARKERS = {
     "kOpenCross": 28,
     "kFullStar": 29,
     "kOpenStar": 30,
+    **{
+        f"k{name}": number
+        for number, name in enumerate(
+            "OpenTriangleDown FullDiamond FullCross OpenDiamondCross OpenSquareDiagonal "
+            "OpenThreeTriangles OctagonCross FullThreeTriangles OpenFourTrianglesX "
+            "FullFourTrianglesX OpenDoubleDiamond FullDoubleDiamond OpenFourTrianglesPlus "
+            "FullFourTrianglesPlus OpenCrossX FullCrossX FourSquaresX FourSquaresPlus".split(),
+            32,
+        )
+    },
 }
 #: The names a string may hold.
 CONSTANTS = {**COLOURS, **LINES, **MARKERS}
