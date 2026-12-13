@@ -168,9 +168,13 @@ class RooPrintable:
         )
 
     def __str__(self) -> str:
-        """What PyROOT's ``print`` shows of a ``TNamed``: cling's name and title of it."""
-        name = getattr(self, "GetName", self.printName)()
-        return f"Name: {name} Title: {getattr(self, 'GetTitle', self.printTitle)()}"
+        """What PyROOT's ``print`` shows of a ``TNamed``: cling's name and title of it.
+
+        A bare printable is no ``TObject`` and has neither: it is its inline print."""
+        name, title = getattr(self, "GetName", None), getattr(self, "GetTitle", None)
+        if name is None or title is None:
+            return self.cxx_ostream()
+        return f"Name: {name()} Title: {title()}"
 
     def cxx_ostream(self) -> str:
         """``std::cout << obj``: RooFit's ``operator<<``, the inline print - ``(a,b,c)`` for a
