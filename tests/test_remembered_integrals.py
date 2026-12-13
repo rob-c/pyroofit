@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from pymaths import contraction
 
 from pyroofit import integration
 from pyroofit.collections import RooArgSet
@@ -106,6 +107,16 @@ def test_a_formula_by_other_names_has_the_integral_already_made(plane: Any) -> N
     assert calls > 0 and again != first
     other, over = another(slope, "slope*a*b + 2")
     assert counted(other.createIntegral(over).getVal)[1] > 0
+
+
+def test_a_shared_integral_is_of_one_way_of_rounding(
+    plane: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    func, x, y, slope = plane
+    func.createIntegral(RooArgSet(x, y)).getVal()
+    monkeypatch.setattr(contraction, "CONTRACTS", not contraction.CONTRACTS)
+    twin, over = another(slope, "slope*a*b + 1")
+    assert counted(twin.createIntegral(over).getVal)[1] > 0
 
 
 def test_a_formula_of_a_function_is_integrated_for_itself(plane: Any) -> None:

@@ -25,6 +25,7 @@ from functools import partial
 from typing import Any
 
 import numpy as np
+from pymaths import contraction
 
 from .binning import evaluating
 from .channelnames import called, variable
@@ -495,12 +496,13 @@ def _shared(func: Any, rest: list[str], ctx: dict[str, Any], limits: Any, made: 
     """``made()``, a cubature of ``func`` - or the one already made of the same formula, between
     the same limits, of variables by other names. A likelihood with a density that it normalises
     and whose integral is also its number of events has two copies of one integral, which is all
-    the time it takes when that does not converge."""
+    the time it takes when that does not converge. How this machine rounds is part of what one
+    depends on: its last digit is that."""
     formula = getattr(func, "formula", None)
     form = formula.anonymous(rest, ctx, func.actual) if formula is not None else None
     if form is None:
         return made()
-    key = (type(func), form, limits)
+    key = (type(func), form, limits, contraction.CONTRACTS)
     if key not in ANONYMOUS:
         ANONYMOUS[key] = made()
         if len(ANONYMOUS) > KEPT:

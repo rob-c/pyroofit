@@ -299,3 +299,57 @@ def test_clues_send_the_chain_where_they_are(
         y.setVal(value + 2)
         found.append(pdf.getVal(both))
     assert found == pytest.approx(values, rel=ROUNDING)
+
+
+# -- the histogram, and the calculator's bins -------------------------------------------------
+
+
+def test_a_histogram_not_cut_yet_is_cut_when_its_cutoff_is_asked_for() -> None:
+    """With a density first its interval, which leaves the histogram to be cut for this."""
+    made, x = keys_of(0.5)
+    x.setBins(4)
+    assert made.GetHistCutoff() == 5.0
+    made.SetUseKeys(False)
+    inside = []
+    for value in (0.5, 1.5, 2.5, 3.5):  # weights 2, 6, 5 and 1 of 14: the second and the third
+        x.setVal(value)
+        inside.append(made.IsInInterval(RooArgSet(x)))
+    assert inside == [False, True, True, False]
+
+
+def test_the_level_between_tails_is_the_tails_own() -> None:
+    """3.5 of 14 in each tail: the points of weight 3, 2 and 4 are between them."""
+    made, x = keys_of(0.5)
+    made.SetIntervalType(MCMCInterval.kTailFraction)
+    made.SetLeftSideTailFraction(0.5)
+    made.SetConfidenceLevel(0.5)
+    assert (made.LowerLimit(x), made.UpperLimit(x)) == (1.0, 2.5)
+    assert made.GetActualConfidenceLevel() == pytest.approx(9 / 14, rel=1e-15)
+
+
+def test_the_calculators_bins_are_its_parameters_and_its_proposals() -> None:
+    from pyroofit.data.dataset import RooDataSet
+    from pyroofit.pdfs.basic import RooGaussian
+    from pyroofit.roostats.mcmc import MCMCCalculator
+    from pyroofit.roostats.proposals import PdfProposal
+
+    x, mean = RooRealVar("x", "x", 0, -5, 5), RooRealVar("mean", "mean", 0, -2, 2)
+    centre, width = RooRealVar("c", "c", 0, -2, 2), RooRealVar("w", "w", 0.5, 0.1, 1)
+    data = RooDataSet("d", "d", RooArgSet(x))
+    data.add(RooArgSet(x))
+    proposal = PdfProposal(RooGaussian("step", "step", mean, centre, width))
+    proposal.AddMapping(centre, mean)
+    made = MCMCCalculator()
+    made.SetData(data)
+    made.SetPdf(RooGaussian("g", "g", x, mean, RooRealVar("one", "one", 1)))
+    made.SetParameters(RooArgSet(mean))
+    made.SetConfidenceLevel(0.7)
+    made.SetProposalFunction(proposal)
+    made.SetNumIters(40)
+    made.SetNumBurnInSteps(0)
+    made.SetNumBins(0)
+    made.GetInterval()  # with no number of bins, each keeps its own
+    assert [one.numBins() for one in (mean, centre, width)] == [100, 100, 100]
+    made.SetNumBins(8)
+    assert made.GetInterval().GetActualConfidenceLevel() >= 0.7
+    assert [one.numBins() for one in (mean, centre, width)] == [8, 8, 8]
