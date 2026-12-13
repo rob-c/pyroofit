@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+import numpy as np
+
 from pyroofit.binning import RooBinning, RooParamBinning, RooUniformBinning
 from pyroofit.data.datahist import RooDataHist
 from pyroofit.pdfs.basic import RooUniform
@@ -70,3 +74,11 @@ def test_a_value_on_a_boundary_of_even_bins_falls_where_the_arithmetic_puts_it()
     uneven = RooBinning(-5, 15)
     uneven.addBoundary(edges[2])
     assert uneven.binNumber(edges[2]) == 1
+
+
+def test_a_binning_with_boundaries_of_its_own_is_looked_up_in_them() -> None:
+    class Mine(RooUniformBinning):
+        def array(self) -> Any:
+            return np.array([0.0, 0.5, 2.0])
+
+    assert list(Mine(0.0, 2.0, 2).binNumbers([0.25, 0.75, 1.5])) == [0, 1, 1]

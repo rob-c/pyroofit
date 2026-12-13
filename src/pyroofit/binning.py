@@ -125,10 +125,11 @@ class RooAbsBinning:
         """The bin of each value, the first or the last for one outside the range.
 
         RooFit finds it among boundaries of any spacing by looking, and among evenly spaced ones
-        by arithmetic, which can round a value on a boundary into the bin on its other side.
+        by arithmetic, which can round a value on a boundary into the bin on its other side. A
+        class with boundaries of its own, whatever it says of them, has them looked at.
         """
         values = np.asarray(x, dtype=np.float64)
-        if self.isUniform():
+        if self.isUniform() and type(self).array in (RooAbsBinning.array, RooParamBinning.array):
             low, high = float(self.lowBound()), float(self.highBound())
             with np.errstate(divide="ignore", invalid="ignore"):
                 found = np.trunc((values - low) * np.divide(1.0, (high - low) / self._bins))
