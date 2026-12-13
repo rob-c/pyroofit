@@ -6,6 +6,7 @@ import pytest
 
 from pyroofit.numgenconfig import RooNumGenConfig
 from pyroofit.numintconfig import RooNumIntConfig
+from pyroofit.printing import RooPrintable
 from pyroofit.roostats.sampling import SamplingDistribution
 from pyroofit.workspace import RooWorkspace
 
@@ -45,3 +46,7 @@ def test_a_node_is_shown_as_print_prints_it_and_streamed_in_one_line(space: RooW
     assert str(space.var("x")) == "RooRealVar::x = 1  L(0 - 3) \n"
     assert str(space.pdf("g")) == "RooGaussian::g[ x=x mean=m sigma=s ] = 0.606531\n"
     assert space.var("x").cxx_ostream() == "RooRealVar::x = 1"
+
+
+def test_a_printable_that_is_no_named_object_is_shown_by_its_inline_print() -> None:
+    assert str(RooPrintable()) == " = "
