@@ -43,15 +43,27 @@ def _define(data: Any, index: Any, category: Any, label: str) -> None:
     )
 
 
-def _slice_columns(data: Any, index: Any, label: str, source: Any) -> dict[str, Any]:
-    """One slice's columns: its events, and the index at the slice's state for each."""
+def _slice_columns(index: Any, label: str, source: Any, held: dict[str, float]) -> dict[str, Any]:
+    """One slice's columns: its events, the index at the slice's state for each, and for a
+    variable the slice has not - another channel's - the value that one is ``held`` at: its
+    last event's in the slices before, as each event is loaded over the one before it."""
     n = source.numEntries()
-    return {
-        one.GetName(): np.full(n, float(index.lookupIndex(label)))
-        if one.GetName() == index.GetName()
-        else np.asarray(source.column(one.GetName()), dtype=np.float64)
-        for one in data.get()
-    }
+    own = {one.GetName() for one in source.get()}
+    found = {}
+    for name, value in held.items():
+        if name == index.GetName():
+            found[name] = np.full(n, float(index.lookupIndex(label)))
+        elif name in own:
+            found[name] = np.asarray(source.column(name), dtype=np.float64)
+            held[name] = float(found[name][-1]) if n else value
+        else:
+            found[name] = np.full(n, value)
+    return found
+
+
+def _value_now(one: Any) -> float:
+    """A variable's value, or a category's index."""
+    return float(one.getCurrentIndex() if hasattr(one, "lookupIndex") else one.getVal())
 
 
 def import_slices(data: Any, options: Any) -> None:
@@ -60,9 +72,10 @@ def import_slices(data: Any, options: Any) -> None:
     category = data.variable(index.GetName())
     columns: dict[str, list[Any]] = {one.GetName(): [] for one in data.get()}
     weights: list[Any] = []
+    held = {one.GetName(): _value_now(one) for one in data.get()}
     for label, source in sorted(_slices(options).items()):
         _define(data, index, category, label)
-        for name, column in _slice_columns(data, index, label, source).items():
+        for name, column in _slice_columns(index, label, source, held).items():
             columns[name].append(column)
         weights.append(source.weights())
         data._titled_after(source)

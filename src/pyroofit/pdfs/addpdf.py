@@ -26,7 +26,7 @@ from typing import Any
 import numpy as np
 
 from ..collections import RooArgList, RooArgSet, alternated, as_list
-from ..messages import WARNING, log
+from ..messages import ERROR, WARNING, log
 from ..pdf import CAN_NOT_BE_EXTENDED, MUST_BE_EXTENDED, RooAbsPdf
 from ..printing import g
 from ..real import Context, RooAbsReal
@@ -92,10 +92,10 @@ class RooAddPdf(RooAbsPdf):
             )
         for pdf in pdfs if self._all_extendable else []:
             if not pdf.canBeExtended():
-                raise ValueError(
-                    f"RooAddPdf::RooAddPdf({self._name}) pdf {pdf.GetName()} is not "
-                    "extendable, RooAddPdf constructor call is invalid!"
-                )
+                said = (f"RooAddPdf::RooAddPdf({self._name}) pdf {pdf.GetName()} is not "
+                        "extendable, RooAddPdf constructor call is invalid!")  # fmt: skip
+                log(self, ERROR, "InputArguments", said)
+                raise ValueError(said)
 
     def _recursive_coefs(self, pdfs: list[Any], coefs: list[Any]) -> list[Any]:
         made: list[Any] = []

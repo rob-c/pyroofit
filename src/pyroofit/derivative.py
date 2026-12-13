@@ -68,17 +68,21 @@ class Differences:
 
 
 class RooDerivative(RooAbsReal):
-    """``d^n func / dx^n`` at the variables' values."""
+    """``d^n func / dx^n`` at the variables' values: ``(func, x, order, eps)``, or with the set
+    ``func`` is normalised over before the order."""
 
     def __init__(self, name: Any, title: Any, func: Any, x: Any, nset: Any = None,
-                 order: int = 1, eps: float = 0.001) -> None:  # fmt: skip
+                 order: Any = None, eps: float = 0.001) -> None:  # fmt: skip
         super().__init__(name, title)
+        if isinstance(nset, int):
+            nset, order, eps = None, nset, eps if order is None else order
+        order = 1 if order is None else order
         if int(order) not in (1, 2, 3):
             raise ValueError(f"RooDerivative::ctor({name}) ERROR, derivation order must be 1, 2 "
                              f"or 3")  # fmt: skip
+        self._normalising = self._list_proxy("nset", as_list(nset or []))
         self.func = self._proxy("function", func)
         self.x = self._proxy("x", x)
-        self._nset = frozenset(one.GetName() for one in as_list(nset or []))
         self._order, self._eps = int(order), float(eps)
 
     def order(self) -> int:
@@ -93,7 +97,7 @@ class RooDerivative(RooAbsReal):
     def compute(self, ctx: Context) -> Any:
         name = self.x.GetName()
         at = np.asarray(ctx.get(name, self.x.getVal()), dtype=np.float64)
-        nset = self._nset or None
+        nset = frozenset(one.GetName() for one in self._normalising) or None
 
         def values(step: float) -> Any:
             moved = dict(ctx)

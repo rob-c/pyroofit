@@ -163,6 +163,10 @@ class RooRangeBinning(RooUniformBinning):
     def __init__(self, low: float = -math.inf, high: float = math.inf, name: str = "") -> None:
         super().__init__(low, high, 1, name)
 
+    def isUniform(self) -> bool:
+        """A range is no uniform binning to RooFit, for all that one bin is."""
+        return False
+
 
 def _boundaries(numbers: list[Any]) -> list[float]:
     """The boundaries ``RooBinning(nbins, boundaries)`` is given, or the two ends - the whole

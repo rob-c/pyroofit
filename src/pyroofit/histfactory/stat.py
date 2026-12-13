@@ -19,7 +19,8 @@ from pyroofit.printing import g
 from .model import _hf
 from .systematics import Constraint, HistFactoryError
 
-__all__ = ["absolute_uncertainty", "gamma_constraints", "hist_values", "relative_uncertainty"]
+__all__ = ["absolute_uncertainty", "configured", "gamma_constraints", "hist_values",
+           "relative_uncertainty"]  # fmt: skip
 
 
 def _bins(hist: Any) -> list[int]:
@@ -81,7 +82,7 @@ def relative_uncertainty(name: str, pairs: list[tuple[Any, Any]]) -> Any:
     return made
 
 
-def _configured(gammas: list[Any], sigmas: list[float], threshold: float) -> None:
+def configured(gammas: list[Any], sigmas: list[float], threshold: float) -> None:
     """``configureConstrainedGammas``: each gamma ranged to five sigma, given its error -
     constant, with none or below the threshold."""
     for gamma, sigma in zip(gammas, sigmas, strict=False):
@@ -109,7 +110,7 @@ def gamma_constraints(gammas: list[Any], sigmas: list[float], threshold: float,
     if len(sigmas) != len(gammas):
         raise HistFactoryError(f"HistFactory - {len(sigmas)} relative sigmas were given for "
                                f"{len(gammas)} gammas")  # fmt: skip
-    _configured(gammas, sigmas, threshold)
+    configured(gammas, sigmas, threshold)
     terms, globs = [], []
     for i, (gamma, sigma) in enumerate(zip(gammas, sigmas, strict=False)):
         name = gamma.GetName()

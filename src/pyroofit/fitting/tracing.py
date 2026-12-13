@@ -39,6 +39,12 @@ def normalised_parts(pdf: Any, names: frozenset[str]) -> list[tuple[Any, frozens
     return [found for part, over in parts for found in normalised_parts(part, over)]
 
 
+def announce_parts(pdf: Any, names: frozenset[str], rng: Any) -> None:
+    """Each of them said as a likelihood's copy of ``pdf`` first evaluates it: last first."""
+    for part, over in reversed(normalised_parts(pdf, names)):
+        part.announce_compiled(over, rng)
+
+
 class _Integral:
     """One normalisation integral: how its trace names it, and where it was last evaluated."""
 

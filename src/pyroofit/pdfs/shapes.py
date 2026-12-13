@@ -18,7 +18,9 @@ from pyroofit._special import landau_cdf, landau_pdf
 
 from .. import kernels
 from .. import mathsfuncs as mf
+from ..messages import ERROR, log
 from ..pdf import RooAbsPdf, check_range
+from ..printing import g
 from ..real import Context
 from .basic import ref
 
@@ -216,14 +218,38 @@ class RooLandau(_Shape):
 
 
 class RooLognormal(_Shape):
-    """The log-normal distribution of median ``m0`` and shape ``k``."""
+    """The log-normal distribution of median ``m0`` and shape ``k`` - or, in the standard
+    parametrisation, of their logarithms: the mean and width of the normal ``log(x)`` is."""
 
     inputs = ("x", "m0", "k")
 
+    def __init__(self, name: Any, title: Any, x: Any, m0: Any, k: Any,
+                 useStandardParametrization: bool = False) -> None:  # fmt: skip
+        super().__init__(name, title, x, m0, k)
+        self._standard = bool(useStandardParametrization)
+        check_range(self, [self.x, self.m0, self.k], 0.0)
+        self._check_width()
+
+    def _check_width(self) -> None:
+        """A word about a width that can be zero, for there is no density at that."""
+        unsafe = 0 if self._standard else 1
+        k = self.k
+        if k.InheritsFrom("RooAbsRealLValue") and k.getMin() <= unsafe <= k.getMax():
+            log(self, ERROR, "InputArguments", f"The parameter '{k.GetName()}' with range "
+                f"[{g(k.getMin())}, {g(k.getMax())}] of the {self.ClassName()} '{self.GetName()}' "
+                f"can reach the unsafe value {unsafe} . Advise to limit its range.")  # fmt: skip
+
+    def useStandardParametrization(self) -> bool:
+        return self._standard
+
     def compute(self, ctx: Context) -> Any:
         x, m0, k = (self.v(key, ctx) for key in self.inputs)
-        lnk = np.abs(libm.log(k))
-        arg = libm.log(x / m0) / lnk
+        if self._standard:
+            lnk = np.abs(k)
+            arg = (libm.log(x) - m0) / lnk
+        else:
+            lnk = np.abs(libm.log(k))
+            arg = libm.log(x / m0) / lnk
         return libm.exp(-0.5 * arg * arg) / (x * lnk * 2.506628274631000502415765284811)
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
@@ -231,8 +257,12 @@ class RooLognormal(_Shape):
 
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
         m0, k = self.v("m0", ctx), self.v("k", ctx)
-        lnk = abs(math.log(k)) * math.sqrt(2.0)
         high, low = self.x.getMax(rng), self.x.getMin(rng)
+        if self._standard:
+            width = abs(k) * math.sqrt(2.0)
+            ends = [(math.log(one) if one > 0 else -math.inf) - m0 for one in (high, low)]
+            return 0.5 * (math.erf(ends[0] / width) - math.erf(ends[1] / width))
+        lnk = abs(math.log(k)) * math.sqrt(2.0)
         return 0.5 * (math.erf(math.log(high / m0) / lnk) - math.erf(math.log(low / m0) / lnk))
 
 

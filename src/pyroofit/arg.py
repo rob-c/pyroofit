@@ -470,6 +470,9 @@ class RooAbsArg(RooPrintable, Written):
     def getStringAttribute(self, key: str) -> Any:
         return self._strings.get(str(key))
 
+    def stringAttributes(self) -> dict[str, str]:
+        return dict(self._strings)
+
     def removeStringAttribute(self, key: str) -> None:
         self._strings.pop(str(key), None)
 

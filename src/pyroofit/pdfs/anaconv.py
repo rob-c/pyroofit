@@ -116,6 +116,7 @@ class RooAbsAnaConvPdf(RooAbsPdf):
         self._cvar = self._proxy("!convVar", cvar)
         self.convs = self._list_proxy("!convSet", [])
         self._basis_list: list[Any] = []
+        self.model.setAttribute("NOCacheAndTrack")
 
     def conv_var(self) -> Any:
         return self._cvar

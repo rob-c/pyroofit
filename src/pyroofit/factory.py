@@ -16,6 +16,7 @@ workspace silently, as the factory does.
 
 from __future__ import annotations
 
+import inspect
 import re
 from typing import Any
 
@@ -184,10 +185,25 @@ class Factory:
         return cls(name, name, *values)
 
     def _argument(self, cls: Any, owner: str, index: int, text: str) -> Any:
-        """An argument: an object - or an enumerator of the class, such as ``NoMirror``."""
-        if re.match(r"^[A-Za-z_]\w*$", text) and self.w.obj(text) is None and hasattr(cls, text):
-            return getattr(cls, text)
+        """An argument: an object - or an enumerator of the class, such as ``NoMirror`` or
+        ``RooDecay::SingleSided``, or a number for a parameter that is one, such as an order."""
+        plain = _plain_number(cls, index, text)
+        if plain is not None:
+            return plain
+        enumerator = re.match(r"^(?:\w+::)?([A-Za-z_]\w*)$", text)
+        if enumerator and self.w.obj(text) is None and hasattr(cls, enumerator[1]):
+            return getattr(cls, enumerator[1])
         return self.build_arg(owner, index, text)
+
+
+def _plain_number(cls: Any, index: int, text: str) -> Any:
+    """The number ``text`` is, if the constructor's argument - the ``index``-th after the name
+    and title - is declared one, and not an object a number may stand for."""
+    declared = list(inspect.signature(cls.__init__).parameters.values())[3 + index :][:1]
+    if not declared or not NUMBER.match(text):
+        return None
+    made = {"int": int, "bool": bool, "float": float}.get(str(declared[0].annotation))
+    return None if made is None else made(float(text))
 
 
 def _category(name: str, text: str) -> Any:

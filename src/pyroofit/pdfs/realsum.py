@@ -63,16 +63,18 @@ class _Sum(RooAbsReal):
 
     def announce_inner(self, names: frozenset[str], rng: Any) -> None:
         """Each term's integral, made - and, where numerical, said - as the sum's is made: of
-        the terms a plot of some components draws, when it is that plot's projection. A binned
-        sum's integral is RooBinIntegrator's, of the sum as a whole, and makes none."""
+        the terms a plot of some components draws, when it is that plot's projection. A sum
+        told to be integrated numerically - HistFactory's - is as a whole, and makes none."""
+        from ..channelnames import made_before
         from ..integration import announce
 
-        if self.isBinnedDistribution(frozenset(names)):  # summed bin by bin, as a whole
+        if self.getForceNumInt():
             return
-        for func in self.funcs:
-            part = frozenset(names) & func.dependents()
-            if part and active(func):
-                announce(func, part, rng)
+        with made_before():
+            for func in self.funcs:
+                part = frozenset(names) & func.dependents()
+                if part and active(func):
+                    announce(func, part, rng)
 
     def bin_boundaries(self, name: str) -> Any:
         """``binBoundaries``: every term's boundaries, merged."""

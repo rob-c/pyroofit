@@ -383,7 +383,7 @@ class RooRealVar(RooAbsRealLValue):
     def setBins(self, nbins: int, name: Any = None) -> None:
         if name:
             self._shared[str(name)] = RooUniformBinning(
-                self.getMin(), self.getMax(), nbins, str(name)
+                self.getMin(name), self.getMax(name), nbins, str(name)
             )
         else:
             self._binning = RooUniformBinning(self.getMin(), self.getMax(), nbins)

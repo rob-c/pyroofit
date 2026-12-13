@@ -28,7 +28,7 @@ from ..collections import RooArgSet, as_list
 from ..real import RooAbsReal
 from .binned import binned_part, binned_terms
 from .kahan import Kahan
-from .tracing import IntegralTrace, normalised_parts
+from .tracing import IntegralTrace, announce_parts
 
 __all__ = ["RooNLLVar", "create_nll"]
 
@@ -205,9 +205,11 @@ class RooNLLVar(RooAbsReal):
                 from ..integration import announce
 
                 self._announced = True
-                if getattr(self.pdf, "channel_terms", None) is None:  # else: per channel
-                    for part, over in reversed(normalised_parts(self.pdf, self.nset)):
-                        part.announce_compiled(over, self.rng)
+                channels = getattr(self.pdf, "announce_channels", None)
+                if channels is not None:
+                    channels(self.nset, self.rng, self.extended)
+                else:
+                    announce_parts(self.pdf, self.nset, self.rng)
                 for constraint in reversed(self.constraints):  # last first, as RooFit compiles
                     if not constraint.selfNormalized():
                         over = self._constrained(constraint) & constraint.dependents()
