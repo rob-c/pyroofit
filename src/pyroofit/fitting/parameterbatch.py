@@ -74,8 +74,7 @@ def _channel(
 
 def _channel_data(nll: Any, keep: Any) -> tuple[Any, Any]:
     columns = nll.columns if keep is None else {k: v[keep] for k, v in nll.columns.items()}
-    weights = nll.w if keep is None else nll.w[keep]
-    return columns, weights * weights if nll._weight_squared else weights
+    return columns, nll.counted if keep is None else nll.counted[keep]
 
 
 def _expectations(pdf: Any, columns: Any, given: Any, count: int, events: int) -> Any:

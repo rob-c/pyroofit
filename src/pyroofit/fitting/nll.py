@@ -153,6 +153,7 @@ class RooNLLVar(RooAbsReal):
         keep = data.mask(None, self.rng) & ((data.weights() != 0) | self.binned)
         self.columns = {k: v[keep] for k, v in data.columns().items()}
         self.w = data.weights()[keep]
+        self._squares = data.weights_squared()[keep]
         self.sumw = math.fsum(self.w.tolist())
         self._templates = {}
 
@@ -166,6 +167,12 @@ class RooNLLVar(RooAbsReal):
         """Count each event with its weight squared - the likelihood whose HESSE corrects
         ``SumW2Error``'s covariance - or, again, with its weight."""
         self._weight_squared = bool(flag)
+
+    @property
+    def counted(self) -> Any:
+        """What each event counts with: its weight, or the square of it - which a binned
+        dataset has kept of the weights that filled each bin, not made of their sum."""
+        return self._squares if self._weight_squared else self.w
 
     def compute(self, ctx: Any) -> Any:
         """The likelihood - at the parameters ``ctx`` gives values of, each in turn, as a plot
@@ -261,17 +268,18 @@ class RooNLLVar(RooAbsReal):
         """``-sum w log p`` of the events ``keep`` selects - all, for ``None`` - and their Poisson
         term."""
         columns = self.columns if keep is None else {k: v[keep] for k, v in self.columns.items()}
-        given = self.w if keep is None else self.w[keep]
+        counted = self.counted if keep is None else self.counted[keep]
         binned = binned_part(pdf)
         if binned is not None:
-            return self._binned_channel(binned, columns, given, simulated)
+            return self._binned_channel(binned, columns, counted, simulated)
+        given = self.w if keep is None else self.w[keep]
         nset = self.nset & pdf.dependents() if keep is not None else self.nset
-        return self._unbinned_channel(pdf, columns, given, nset, simulated)
+        return self._unbinned_channel(pdf, columns, (given, counted), nset, simulated)
 
-    def _unbinned_channel(self, pdf: Any, columns: Any, given: Any, nset: frozenset[str],
-                          simulated: int) -> float:  # fmt: skip
+    def _unbinned_channel(self, pdf: Any, columns: Any, counts: tuple[Any, Any],
+                          nset: frozenset[str], simulated: int) -> float:  # fmt: skip
         """An unbinned channel: ``-sum w log p``, its Poisson term, ``N log(channels)``."""
-        weights = given * given if self._weight_squared else given
+        given, weights = counts
         with kernels.likelihood():
             probs = np.asarray(pdf.value(dict(columns), nset, self.rng), dtype=np.float64)
         total, badness = _log_terms(probs, weights, self._template(pdf, columns, given))
@@ -291,9 +299,8 @@ class RooNLLVar(RooAbsReal):
             self._templates[id(pdf)] = _template(pdf, self.data, columns, given)
         return self._templates[id(pdf)]
 
-    def _binned_channel(self, binned: Any, columns: Any, given: Any, simulated: int) -> float:
+    def _binned_channel(self, binned: Any, columns: Any, weights: Any, simulated: int) -> float:
         """A binned channel: its bins' Poisson terms, and ``N log(channels)`` if simultaneous."""
-        weights = given * given if self._weight_squared else given
         total, events, bad = binned_terms(binned, columns, weights, self.bin_offset)
         _log_binned(binned, bad, weights)
         if simulated:
@@ -345,7 +352,13 @@ class RooNLLVar(RooAbsReal):
         return 0.5
 
     def getParameters(self, observables: Any = None, stripDisconnected: bool = True) -> RooArgSet:
+        """``RooEvaluatorWrapper::getParameters``: the variables the evaluation computes with. A
+        choice's parameters are among them whichever is chosen, unless they are to be stripped;
+        what a projection integrates over never is, for no node of the evaluation reads it."""
         found = RooArgSet(self.pdf.getParameters(self.data, stripDisconnected))
+        if not stripDisconnected:
+            read = _read_by(self.pdf, {})
+            found = RooArgSet([one for one in found if one.GetName() in read])
         for constraint in self.constraints:
             found.add(constraint.getParameters(self.data))
         return RooArgSet(
@@ -356,6 +369,20 @@ class RooNLLVar(RooAbsReal):
         """The likelihood whole: ROOT hides the offset its minimiser works with."""
         found = self.evaluate_nll()  # which works the offset out, the first time
         return float(found + self._offset_value)
+
+
+def _read_by(node: Any, known: dict[int, frozenset[str]]) -> frozenset[str]:
+    """The names of the variables ``node``'s value is computed from: all its inputs', less what
+    a projection or an integral among them integrates over. ``known`` holds the nodes done."""
+    if id(node) in known:
+        return known[id(node)]
+    found = frozenset([node.GetName()] if node.isFundamental() else ())
+    for one in node.servers():
+        found |= _read_by(one, known)
+    integral = node.InheritsFrom("RooRealIntegral")
+    gone = node.names if integral else getattr(node, "projected_out", frozenset())
+    known[id(node)] = found - gone
+    return known[id(node)]
 
 
 def _any_binned(pdf: Any) -> bool:

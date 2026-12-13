@@ -36,7 +36,7 @@ class Plan:
             raise NotCompiled
         if not _squarable(nll):
             raise NotCompiled
-        weights = nll.w * nll.w if nll._weight_squared else nll.w
+        weights = nll.counted
         self.counts = weights.tolist()
         if not all(0. <= count <= 1e100 for count in self.counts):
             raise NotCompiled

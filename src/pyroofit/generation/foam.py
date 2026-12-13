@@ -55,6 +55,9 @@ ROOFIT_CELLS_ND = 10000
 #: ``nSample``: RooFit's (and ``TFoam``'s) draws for exploring each cell.
 ROOFIT_SAMPLES = 200
 
+#: The most trials drawn at once when many events are made together.
+TRIALS = 1 << 16
+
 #: A density over the unit hypercube: points ``(n, dim)`` in, ``n`` values out.
 Density = Callable[[Any], Any]
 
@@ -108,6 +111,7 @@ class Foam:
         self.active: list[Cell] = []
         self.prim_acu: list[float] = []
         self.prime = 0.0
+        self._arrays: Any = None
         self.n_calls = 0
         self.mc_vect: Any = np.zeros(dim)
         self.mc_wt = 0.0
@@ -189,6 +193,7 @@ class Foam:
     def _make_active_list(self) -> None:
         """``MakeActiveList``: the active cells and their cumulative share of the primary."""
         self.active = [cell for cell in self.cells if cell.active]
+        self._arrays = None
         prime = 0.0
         for cell in self.active:
             prime += cell.prim
@@ -277,6 +282,63 @@ class Foam:
             if self.opt_rej != 1 or self._accept(mcwt):
                 return self.mc_vect.copy()
 
+    def make_events(self, count: int) -> Any:
+        """The next ``count`` events, a row each: what as many :meth:`make_event` make.
+
+        Each trial takes the same number of draws - the cell's, the point's and the
+        rejection's - so a block of trials is drawn and weighed at once. The last block is
+        taken back and drawn again only as far as the last event's trial, so that the
+        generator is left where making them one by one leaves it.
+        """
+        rows = []
+        while count > 0:
+            was = _state(self.rng)
+            found, used = self._trials(min(TRIALS, int(count * 1.5) + 16), count)
+            if used:
+                self.rng.set_state(was)
+                self.rng.rndm(used * (self.dim + 2))
+            rows.append(found)
+            count -= len(found)
+        return np.concatenate(rows) if rows else np.zeros((0, self.dim))
+
+    def _trials(self, count: int, wanted: int) -> tuple[Any, int]:
+        """The events ``count`` trials make, no more than ``wanted`` of them, and how many
+        trials that was if it was not all."""
+        drawn = np.asarray(self.rng.rndm(count * (self.dim + 2))).reshape(count, -1)
+        posi, size, volume, prim = self._active_arrays()
+        at = np.searchsorted(self.prim_acu, drawn[:, 0], side="right").clip(max=len(prim) - 1)
+        points = posi[at] + drawn[:, 1:-1] * size[at]
+        weights = volume[at] * np.asarray(self.density(points), dtype=np.float64) / prim[at]
+        kept = np.flatnonzero(~(self.max_wt_rej * drawn[:, -1] > weights))[:wanted]
+        short = int(kept[-1]) + 1 if len(kept) == wanted else 0
+        self._count_many(points[kept], weights[: short or count], weights[kept])
+        return points[kept], short
+
+    def _active_arrays(self) -> tuple[Any, Any, Any, Any]:
+        """The active cells' corners, sizes, volumes and primary integrals, a row each."""
+        if self._arrays is None:
+            cells = self.active
+            self._arrays = (np.array([one.posi for one in cells]),
+                            np.array([one.size for one in cells]),
+                            np.array([one.volume for one in cells]),
+                            np.array([one.prim for one in cells]))  # fmt: skip
+        return self._arrays
+
+    def _count_many(self, events: Any, weights: Any, kept: Any) -> None:
+        """:meth:`_count` and :meth:`_accept`'s sums over a block of trials, in order."""
+        self.n_calls += len(weights)
+        self.nev_gen += len(weights)
+        self.sum_wt = float(np.cumsum([self.sum_wt, *weights])[-1])
+        self.sum_wt2 = float(np.cumsum([self.sum_wt2, *(weights * weights)])[-1])
+        self.wt_max = max(self.wt_max, float(weights.max()))
+        self.wt_min = min(self.wt_min, float(weights.min()))
+        over = kept[kept >= self.max_wt_rej] / self.max_wt_rej
+        self.sum_ove = float(np.cumsum([self.sum_ove, *(over - self.max_wt_rej)])[-1])
+        if len(kept):
+            self.mc_vect = events[-1]
+            last = float(kept[-1])
+            self.mc_wt = 1.0 if last < self.max_wt_rej else last / self.max_wt_rej
+
     def _count(self, vect: Any, mcwt: float) -> None:
         """Keep the event and add its weight to the sums, as ``MakeEvent`` does before rejecting."""
         self.mc_vect = vect
@@ -313,6 +375,12 @@ class Foam:
             else:
                 lo, flo = hit, acu[hit]
         return self.active[lo] if acu[lo] > random else self.active[hi]
+
+
+def _state(rng: Any) -> Any:
+    """Where a generator is in its sequence: RooFit's says it by a call, a bare engine as it is."""
+    state = rng.state
+    return state() if callable(state) else state
 
 
 def _check_options(dim: int, n_sampl: int, n_bin: int, opt_drive: int) -> None:
@@ -533,5 +601,4 @@ class FoamGenerator:
 
     def generate_many(self, count: int) -> Any:
         """The next ``count`` events, one row each, made one after another."""
-        rows = [self.generate() for _ in range(count)]
-        return np.array(rows).reshape(count, len(self.low))
+        return self.low + self.range * self.foam.make_events(count)

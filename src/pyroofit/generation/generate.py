@@ -75,6 +75,7 @@ class Generator:
         for _ in range(0 if _unnormalised(pdf, self.names) else 2):
             # the generator's copy, and its context's - a product's factors each announcing
             # their own, so that copy says no word about them
+            _copied(pdf)
             announce(pdf, self.names, normalising=True, inner=factors)
         self.context = _context(pdf, self.names, frozenset(one.GetName() for one in self.taken))
 
@@ -87,16 +88,24 @@ class Generator:
         for one in data.get():  # made from the context's snapshot of them, which marks each
             one.setAttribute("SnapShot_ExtRefClone")
         saved = self._saved()
-        rows = self._rows(total)
-        for one, value in saved:
-            one.load_value(value)
-        data.add_columns(
-            {
+        columns = self._together(total)
+        if columns is None:
+            rows = self._rows(total)
+            columns = {
                 one.GetName(): np.array([r[one.GetName()] for r in rows], dtype=np.float64)
                 for one in self.variables
             }
-        )
+        for one, value in saved:
+            one.load_value(value)
+        data.add_columns(columns)
         return data
+
+    def _together(self, total: int) -> dict[str, Any] | None:
+        """Every event at once, if nothing else draws a number between one and the next."""
+        make = getattr(self.context, "events", None)
+        if make is None or self.taken or self.uniform or total <= 0:
+            return None
+        return make(total)  # type: ignore[no-any-return]
 
     def _rows(self, total: int) -> list[dict[str, float]]:
         rows: list[dict[str, float]] = []
@@ -170,6 +179,14 @@ def _unnormalised(pdf: Any, names: frozenset[str]) -> bool:
         return True
     direct = not hasattr(pdf, "gen_context") and hasattr(pdf, "generator_code")
     return bool(direct and pdf.generator_code(names))
+
+
+def _copied(pdf: Any) -> None:
+    """A generator's copy of the density made: nodes that say something then, say it."""
+    for node in pdf._walk():
+        say = getattr(type(node), "sampling_copy", None)
+        if say is not None:
+            say(node)
 
 
 def _context(pdf: Any, names: frozenset[str], proto: frozenset[str]) -> Any:

@@ -102,6 +102,15 @@ class NumericContext(Context):
         point = self.sampler.generate(remaining)
         return {one.GetName(): float(v) for one, v in zip(self.order, point, strict=False)}
 
+    def events(self, count: int) -> dict[str, Any] | None:
+        """All ``count`` events, a column for each observable, from a sampler that can make
+        them together - ``None`` from one whose events each depend on how the last went."""
+        many = getattr(self.sampler, "generate_many", None)
+        if many is None:
+            return None
+        points = many(count)
+        return {one.GetName(): points[:, i] for i, one in enumerate(self.order)}
+
     @property
     def resample_ratio(self) -> float:
         return float(getattr(self.sampler, "resample_ratio", 1.0))
