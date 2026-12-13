@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from ..data import errorcolumns
 from .records import named, put, record
 from .stream import Streamed
 from .wnodes import Nodes
@@ -74,7 +75,7 @@ def _shared(nodes: Nodes, data: Any, variables: list[Any], weight: Any) -> Strea
 
 def _store(nodes: Nodes, data: Any, variables: list[Any], weight: Any) -> Streamed:
     made = record("RooVectorDataStore")
-    named(made, data.GetName(), getattr(data, "_store_title", None) or data.GetTitle())
+    named(made, *data.store_names())
     columns = [(one, data.column(one.GetName())) for one in variables]
     weighs = float(data.numEntries())
     if weight is not None:
@@ -83,25 +84,47 @@ def _store(nodes: Nodes, data: Any, variables: list[Any], weight: Any) -> Stream
         put(made, "_wgtVar", nodes.node(weight))
     put(made, "_vars", nodes.listed(variables))
     put(made, "_varsww", nodes.listed([one for one, _values in columns]))
-    _vectors(nodes, made, columns)
+    _vectors(nodes, made, data, columns)
     put(made, "_sumWeight", weighs)
     put(made, "_currentWeightIndex", getattr(data, "_current", 0))
     put(made, "_doDirtyProp", True)
     return made
 
 
-def _vectors(nodes: Nodes, made: Streamed, columns: list[Any]) -> None:
-    """A column each, the numbers' apart from the categories'."""
-    put(made, "_realStoreList", [_real(nodes, *one) for one in columns if not _category(one[0])])
-    put(made, "_catStoreList", [_states(nodes, *one) for one in columns if _category(one[0])])
+def _vectors(nodes: Nodes, made: Streamed, data: Any, columns: list[Any]) -> None:
+    """A column each, the numbers' apart from the categories' - and from those kept with their
+    errors."""
+    stored: dict[str, list[Streamed]] = {"_realStoreList": [], "_realfStoreList": [],
+                                         "_catStoreList": []}  # fmt: skip
+    for one, values in columns:
+        if _category(one):
+            stored["_catStoreList"].append(_states(nodes, one, values))
+        elif one.GetName() in data._errors:
+            rows = errorcolumns.present(data, one)
+            stored["_realfStoreList"].append(_full(nodes, one, values, rows))
+        else:
+            stored["_realStoreList"].append(_real(nodes, one, values))
+    for member, vectors in stored.items():
+        put(made, member, vectors)
 
 
 def _category(variable: Any) -> bool:
     return bool(variable.InheritsFrom("RooAbsCategory"))
 
 
-def _real(nodes: Nodes, variable: Any, values: Any) -> Streamed:
-    made = record("RooVectorDataStore::RealVector")
+def _full(nodes: Nodes, variable: Any, values: Any, errors: Any) -> Streamed:
+    """A column with its errors, symmetric and asymmetric, as far as they are asked for."""
+    made = _real(nodes, variable, values, "RooVectorDataStore::RealFullVector")
+    symmetric, asymmetric = errorcolumns.asked(variable)
+    put(made, "_vecE", errors[:, 0].tolist() if symmetric else [])
+    put(made, "_vecEL", errors[:, 1].tolist() if asymmetric else [])
+    put(made, "_vecEH", errors[:, 2].tolist() if asymmetric else [])
+    return made
+
+
+def _real(nodes: Nodes, variable: Any, values: Any,
+          kind: str = "RooVectorDataStore::RealVector") -> Streamed:  # fmt: skip
+    made = record(kind)
     put(made, "_vec", np.asarray(values, dtype=np.float64).tolist())
     put(made, "_nativeReal", nodes.node(variable))
     put(made, "_real", nodes.node(variable))
