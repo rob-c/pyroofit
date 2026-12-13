@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from pyhist.booking import split_title
 from pyhist.hist import Histogram
 
 from pyroofit import errors as _errors
@@ -181,10 +182,16 @@ class RooPlot(RooPrintable, Written):
         return made
 
     def GetTitle(self) -> str:
-        return str(self.hist.members["TH1"]["TNamed"]["fTitle"])
+        return self._title
 
     def SetTitle(self, title: str) -> None:
-        self.hist.members["TH1"]["TNamed"]["fTitle"] = str(title)
+        """``RooPlot::SetTitle``: the frame's whole title, which its histogram takes apart as a
+        ``TH1`` does, the axes' after the semicolons: ``"Fit;mass;events"``."""
+        self._title = str(title)
+        main, axes = split_title(self._title)
+        self.hist.members["TH1"]["TNamed"]["fTitle"] = main
+        for name, text in zip("xy", axes, strict=False):
+            self.axis(name)["TNamed"]["fTitle"] = text
 
     def ClassName(self) -> str:
         return "RooPlot"
