@@ -11,6 +11,7 @@ import math
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from pyroofit._numeric import arithmetic_quiet
 from pyroofit._random import libm
@@ -92,7 +93,7 @@ def _expectations(pdf: Any, columns: Any, given: Any, count: int, events: int) -
 def _event_sum(mu: Any, weights: Any, count: int) -> tuple[Any, Any]:
     total, carry = np.zeros(count), np.zeros(count)
     for expectation, observed in zip(mu.T, weights.tolist(), strict=False):
-        term = expectation - observed * libm.log(expectation) + log_gamma(observed + 1.0)
+        term = fmuladd(-observed, libm.log(expectation), expectation) + log_gamma(observed + 1.0)
         if abs(observed) < 1e-10:
             term = np.where(np.abs(expectation) < 1e-10, 0.0, term)
         total, carry = _add(total, carry, term)

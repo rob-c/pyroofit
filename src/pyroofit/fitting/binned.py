@@ -15,6 +15,7 @@ import math
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from pyroofit._random import libm
 from pyroofit._special import log_gamma
@@ -43,11 +44,11 @@ def _poisson(expected: float, count: float, offset: bool) -> float:
     if abs(expected) < 1e-10 and abs(count) < 1e-10:
         return 0.0
     if not offset:
-        return expected - count * float(libm.log(expected)) + log_gamma(count + 1.0)
+        return fmuladd(-count, float(libm.log(expected)), expected) + log_gamma(count + 1.0)
     if count == 0:
         return math.nan
     ratio = float(libm.log(expected)) - float(libm.log(count))
-    return expected - count - count * ratio
+    return fmuladd(-count, ratio, expected - count)
 
 
 def binned_terms(
