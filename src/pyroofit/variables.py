@@ -97,8 +97,12 @@ class RooAbsRealLValue(RooAbsReal):
 
     @staticmethod
     def enableSilentClipping(flag: bool = True) -> None:
-        """``RooRealVar::enableSilentClipping``: clip a value outside the range without a word."""
+        """``RooRealVar::enableSilentClipping``: clip a value outside the range without a word -
+        but for this one, that it is so from now on."""
         RooAbsRealLValue.SILENT_CLIPPING = bool(flag)
+        if flag:
+            said = "Silent clipping of values to range in `RooRealVar::setVal()` enabled."
+            log(None, INFO, "InputArguments", said)
 
     @staticmethod
     def isSilentClippingEnabled() -> bool:
