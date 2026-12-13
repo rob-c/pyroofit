@@ -55,6 +55,12 @@ def _uniform(var: Any) -> float:
     return float(var.getMin() + rng.Rndm() * (var.getMax() - var.getMin()))
 
 
+def _silent(pdf: Any, names: frozenset[str]) -> bool:
+    """Whether no integral of the density itself is made to generate ``names``."""
+    by_terms = getattr(pdf, "generated_by_terms", None)
+    return bool(getattr(pdf, "generated_unnormalised", False) or (by_terms and by_terms(names)))
+
+
 class Generator:
     """A density's generator context, made once, drawing sample after sample:
     ``RooAbsGenContext``."""
@@ -71,7 +77,7 @@ class Generator:
         self.targets = _targets(pdf, {one.GetName() for one in self.taken})
         self.uniform = _uniformly_drawn(variables, self.names)
         factors = not getattr(pdf, "factors_announce_themselves", False)
-        for _ in range(0 if getattr(pdf, "generated_unnormalised", False) else 2):
+        for _ in range(0 if _silent(pdf, self.names) else 2):
             # the generator's copy, and its context's - a product's factors each announcing
             # their own, so that copy says no word about them
             announce(pdf, self.names, normalising=True, inner=factors)

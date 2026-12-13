@@ -11,10 +11,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..collections import RooArgSet, as_list
+from ..collections import as_list
 from ..integration import announce, integral_name
 from ..pdf import RooAbsPdf
 from ..real import Context
+from .genprodproj import own_name
 
 __all__ = ["RooProjectedPdf", "projection"]
 
@@ -31,15 +32,8 @@ class RooProjectedPdf(RooAbsPdf):
         self.intpdf = self._proxy("!IntegratedPdf", pdf)
         self.projected_out = frozenset(one.GetName() for one in as_list(intobs))
 
-    def dependents(self) -> frozenset[str]:
-        """What the projection is a function of: the density's variables but those integrated."""
-        return frozenset(self.intpdf.dependents()) - self.projected_out
-
-    def getVariables(self, stripDisconnected: bool = True) -> RooArgSet:
-        """The variables its value depends on: those integrated over only shape it, and a fit
-        does not float them."""
-        found = super().getVariables(stripDisconnected)
-        return found.without(self.projected_out) if stripDisconnected else found
+    def integrated_names(self) -> frozenset[str]:
+        return self.projected_out
 
     def normalized_name(self, observables: Any, rng: Any = None) -> str:
         """``compileForNormSet``'s: a likelihood wraps the integral itself as a density."""
@@ -48,16 +42,28 @@ class RooProjectedPdf(RooAbsPdf):
                 f"[{_listed(over)}]_wrapped_pdf")  # fmt: skip
 
     def announce_inner(self, names: frozenset[str], rng: Any) -> None:
-        """The integrals its projection is made of, said as each is: a product's, joint or its
-        factors' own, or the density's normalisation and then the projection itself."""
-        whole = frozenset(names) | self.projected_out
-        label = f"{integral_name(self.intpdf, self.projected_out, None)}_Norm[{_listed(whole)}]"
-        self._announce_projection(whole, rng, label)
+        """The integrals a copy made to plot or to generate from is made of, said as each is: a
+        product's over everything and then its projection, each joint or its factors' own - or
+        the density's normalisation and then the projection itself."""
+        self._announce_parts(frozenset(names) | self.projected_out, rng, copied=True)
+
+    def _label(self, whole: frozenset[str]) -> str:
+        return f"{integral_name(self.intpdf, self.projected_out, None)}_Norm[{_listed(whole)}]"
 
     def announce_compiled(self, names: frozenset[str], rng: Any) -> None:
         """A likelihood's copy is a ratio of two integrals, neither of them normalised."""
         whole = frozenset(names) | self.projected_out
         self._announce_projection(whole, rng, integral_name(self.intpdf, self.projected_out, None))
+
+    def _announce_parts(self, whole: frozenset[str], rng: Any, copied: bool) -> None:
+        """Of a product, what making the projection evaluates and then what it is made of - all
+        of it, when a copy is ``copied``, which keeps none of the product's own."""
+        pdf, out = self.intpdf, self.projected_out
+        if not pdf.InheritsFrom("RooProdPdf"):
+            self._announce_projection(whole, rng, self._label(whole))
+            return
+        pdf.announce_made(out, whole, rng, copied)
+        (pdf.announce_integral if copied else pdf.announce_once)(out, whole, rng)
 
     def _announce_projection(self, whole: frozenset[str], rng: Any, label: str) -> None:
         if self.intpdf.InheritsFrom("RooProdPdf"):
@@ -101,18 +107,55 @@ class RooProjectedPdf(RooAbsPdf):
         over = frozenset(names) | self.projected_out
         return self.intpdf.fraction(over, ctx, over, rng)
 
+    def _told(
+        self, names: frozenset[str], nset: Any, rng: Any = None, named: Any = own_name
+    ) -> bool:
+        """Say the integrals that the projection's over ``names`` are, if the density says its
+        own: a product, whose integral is its terms'."""
+        special = getattr(self.intpdf, "announce_integral", None)
+        whole = (frozenset(nset) & self.intpdf.dependents()) | self.projected_out
+        return special is not None and special(names | self.projected_out, whole, rng, named)
+
+    def _announce_norm(self, names: frozenset[str]) -> None:
+        """Its first evaluation's: the projection's own, of the density itself and not a copy -
+        so of a product, which keeps its integrals, those it has not made before."""
+        if self._first_time(names):
+            whole = (names & self.intpdf.dependents()) | self.projected_out
+            self._announce_parts(whole, None, copied=False)
+
+    def announce_projection(self, names: frozenset[str], nset: frozenset[str]) -> bool:
+        return self._told(names, nset)
+
+    def announce_integral(
+        self, names: frozenset[str], nset: frozenset[str], rng: Any = None, named: Any = own_name
+    ) -> bool:
+        return self._told(names, nset, rng, named)
+
+    def announce_cdf(self, names: frozenset[str], named: Any) -> None:
+        """``createCdf``'s copy: its integral over everything, twice, and the projection."""
+        for _ in range(2):
+            self._told(names, names, None, named)
+        self._told(frozenset(), names, None, named)
+
     def printMetaArgs(self) -> str:
         return ""
 
 
 def projection(pdf: Any, iset: Any) -> RooProjectedPdf:
-    """``createProjection(iset)``: named ``pdf_Proj[y,z]``, as RooFit names it, and made from
-    the integral its inputs are found with - said, if it is a numerical one."""
-    over = frozenset(one.GetName() for one in as_list(iset))
+    """``createProjection(iset)``: named ``pdf_Proj[y,z]``, as RooFit names it. What it is a
+    function of is found by evaluating the density normalised over them, so that integral is
+    made - and said, if it is a numerical one."""
+    made = _named(pdf, iset)
     prepare = getattr(pdf, "prepare_projection", None)
     if prepare is not None:
-        prepare(over)
-    elif not pdf.InheritsFrom("RooProdPdf"):
-        announce(pdf, over, inner=False)
-    label = f"{pdf.GetName()}_Proj[{_listed(over)}]"
+        prepare(made.projected_out)
+    elif pdf.InheritsFrom("RooProdPdf"):
+        pdf._announce_norm(made.projected_out)
+    else:
+        announce(pdf, made.projected_out, inner=False)
+    return made
+
+
+def _named(pdf: Any, iset: Any) -> RooProjectedPdf:
+    label = f"{pdf.GetName()}_Proj[{_listed(frozenset(one.GetName() for one in as_list(iset)))}]"
     return RooProjectedPdf(label, label, pdf, iset)

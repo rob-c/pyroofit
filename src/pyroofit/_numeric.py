@@ -38,6 +38,14 @@ def richardson(values: Callable[[float], Array], h: float) -> Array:
     return (1 / (2.0 * h)) * (8 * d2 - d0) / 3.0
 
 
+def richardson_forward(values: Callable[[float], Array], h: float) -> Array:
+    """First derivative from one side only: steps of ``h``'s quarters, backwards if negative."""
+    f1, f2, f3, f4 = values(h / 4.0), values(h / 2.0), values((3.0 / 4.0) * h), values(h)
+    return (
+        (22.0 / 3.0) * (f4 - f3) - (62.0 / 3.0) * (f3 - f2) + (52.0 / 3.0) * (f2 - f1)
+    ) / h
+
+
 def richardson2(values: Callable[[float], Array], h: float) -> Array:
     """Second derivative via Richardson extrapolation."""
     f1, f2, f3 = values(h), values(0.0), values(-h)

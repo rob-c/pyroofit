@@ -226,7 +226,7 @@ def function_histogram(
 
 def _normalised_parts(func: Any, nset: frozenset[str]) -> list[tuple[Any, frozenset[str]]]:
     """What is normalised: a product of independent factors factor by factor, else the whole."""
-    if hasattr(func, "factor_nset") and not func._conditional:
+    if hasattr(func, "factor_nset") and not func._conditional and func._factorizes(nset):
         return [(one, func.factor_nset(one, nset)) for one in func.pdfs]
     return [(func, nset)]
 
@@ -253,7 +253,7 @@ def _values(func: Any, ctx: dict[str, Any], nset: frozenset[str], volumes: Any) 
     from .integration import announce
 
     for part, own in _normalised_parts(func, nset):  # the projection's normalisation
-        announce(part, own)
+        announce(part, own, normalising=True)
     with copies.within(copies.copies_of(func, "plot", nset)):
         values = np.asarray(func.value(ctx, nset), dtype=np.float64)
     return np.broadcast_to(values, (bins,)) * volumes

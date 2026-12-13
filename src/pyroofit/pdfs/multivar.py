@@ -22,6 +22,11 @@ from ..real import Context
 
 __all__ = ["RooMultiVarGaussian"]
 
+#: Twice ROOT's pi: nine figures of it, in the integrals alone.
+TWO_PI = 2 * 3.14159268
+#: ``_z``: how many standard deviations either side make a range wide enough for a closed integral.
+WIDE = 4.0
+
 
 def _cholesky_upper(cov: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
     """``TDecompChol``'s ``U``, with ``cov = U^T U``, row by row as ROOT computes it."""
@@ -58,20 +63,43 @@ class RooMultiVarGaussian(RooAbsPdf):
         return self.mus
 
     def compute(self, ctx: Context) -> Any:
-        diffs = [x.compute(ctx) - mu.compute(ctx) for x, mu in zip(self.xs, self.mus, strict=False)]
-        alpha: Any = 0.0
-        for i, di in enumerate(diffs):
-            for j, dj in enumerate(diffs):
-                alpha = alpha + di * self.inverse[i, j] * dj
-        return libm.exp(-0.5 * alpha)
+        return libm.exp(-0.5 * self._quadratic(list(range(len(self.xs))), self.inverse, ctx))
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
-        """Over all its variables - as RooFit, over the whole real line, ranges aside."""
-        mine = frozenset(x.GetName() for x in self.xs)
-        return mine if names >= mine else frozenset()
+        """Over all its variables - as RooFit, over the whole real line, ranges aside - or those
+        whose range is as good as that."""
+        mine = [x.GetName() for x in self.xs]
+        if rng is None and names.issuperset(mine):
+            return frozenset(mine)
+        return frozenset(name for at, name in enumerate(mine) if name in names
+                         and self._wide(at, name, rng))  # fmt: skip
+
+    def _wide(self, at: int, name: str, rng: Any) -> bool:
+        low, high = self.bounds(name, rng)
+        centre, reach = self.mus[at].getVal(), WIDE * math.sqrt(self.cov[at, at])
+        return bool(low < centre - reach and high > centre + reach)
 
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
-        return math.sqrt((2 * math.pi) ** len(self.xs) * float(np.linalg.det(self.cov)))
+        """``analyticalIntegral``: of some of the variables, a Gaussian in the rest whose inverse
+        covariance is the Schur complement of theirs."""
+        out = [at for at, x in enumerate(self.xs) if x.GetName() in names]
+        rest = [at for at in range(len(self.xs)) if at not in out]
+        if not rest:
+            return TWO_PI ** (len(out) / 2.0) * math.sqrt(abs(float(np.linalg.det(self.cov))))
+        inner = self.inverse[np.ix_(out, out)]
+        across = self.inverse[np.ix_(rest, out)]
+        left = self.inverse[np.ix_(rest, rest)] - across @ np.linalg.inv(inner) @ across.T
+        scale = TWO_PI ** (len(out) / 2.0) / math.sqrt(abs(float(np.linalg.det(inner))))
+        return scale * libm.exp(-0.5 * self._quadratic(rest, left, ctx))
+
+    def _quadratic(self, which: list[int], matrix: Any, ctx: Context) -> Any:
+        """``u^T M u``, of how far each of some variables is from its mean."""
+        away = [self.xs[at].compute(ctx) - self.mus[at].compute(ctx) for at in which]
+        total: Any = 0.0
+        for i, one in enumerate(away):
+            for j, other in enumerate(away):
+                total = total + one * matrix[i, j] * other
+        return total
 
     def generator_code(self, names: frozenset[str]) -> int:
         return -1 if names == frozenset(x.GetName() for x in self.xs) else 0

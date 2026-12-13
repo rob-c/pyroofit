@@ -177,7 +177,7 @@ def test_a_projection_asked_of_nothing_is_normalised_over_what_it_projects_out()
         assert projected.getVal() == pytest.approx(1, rel=1e-9)
         assert projected.getVal(yz) == pytest.approx(expected, rel=1e-9)
     assert [one.GetName() for one in projected.getVariables()] == ["fsig", "y", "z"]
-    assert "x" in projected.getVariables(False).names()
+    assert projected.getVariables(False).names() == ["fsig", "y", "z"]  # ROOT's are no more
     assert _integrals(projected, [(yz, None), (yz, yz)]) == pytest.approx([1, 1], rel=1e-9)
     part = projected.createIntegral(RooArgSet(crowd.y), yz)
     assert part.getVal() == pytest.approx(0.1268270351, rel=1e-9)  # the model's own, of z

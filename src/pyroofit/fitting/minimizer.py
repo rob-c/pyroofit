@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 import sys
+from contextlib import nullcontext
 from typing import Any
 
 import numpy as np
@@ -30,6 +31,7 @@ from .. import cout
 from ..collections import RooArgList, RooArgSet, as_list
 from ..messages import ERROR, INFO, WARNING, log, log_plain, service
 from ..printing import PRECISION, g
+from .discrete import fit, frozen, parameters
 
 __all__ = ["RooMinimizer", "first_step"]
 
@@ -103,7 +105,8 @@ class RooMinimizer:
 
     def __init__(self, function: Any, cfg: Any = None) -> None:
         self.function = function
-        params = [p for p in function.getParameters() if p.InheritsFrom("RooRealVar")]
+        #: The variables, and the categories Minuit cannot vary (:mod:`.discrete`).
+        params, self.categories = parameters(self, function)
         self.params = [p for p in params if not p.isConstant()]
         self.all_params = params
         self.init_params = RooArgList([p.clone(p.GetName()) for p in self.params])
@@ -127,6 +130,8 @@ class RooMinimizer:
         self._last: list[float] = []
         #: The parameters the function was last evaluated at, and what it gave there.
         self._cached: tuple[tuple[float, ...], float] | None = None
+        #: The parameters the function depends on as its categories stand: only they can move it.
+        self._moving = self.params
         self._optimizing = False
         #: Minuit's count of calls when ``zeroEvalCount`` was last asked for, in this run.
         self._nfcn_zero = 0
@@ -225,7 +230,7 @@ class RooMinimizer:
         return value
 
     def _value_here(self) -> float:
-        """The function where the parameters stand, from its cache if none of them moved.
+        """The function where the parameters stand, from its cache if none it depends on moved.
 
         A RooFit function keeps its value until a server changes, so a call Minuit makes
         again at the point it has just evaluated computes nothing and logs no evaluation
@@ -233,7 +238,10 @@ class RooMinimizer:
         """
         from .. import evalerrors
 
-        here = tuple(float(p.getVal()) for p in self.params)
+        here = (
+            *(float(p.getVal()) for p in self._moving),
+            *(float(one.getIndex()) for one in self.categories),
+        )
         if self._cached is not None and self._cached[0] == here:
             evalerrors.clear()
             return self._cached[1]
@@ -337,6 +345,12 @@ class RooMinimizer:
         minuit.fixed = [p.isConstant() for p in self.params]
         return minuit
 
+    def _fix_constants(self) -> None:
+        """Synchronise a Minuit that has run with which parameters are constant now."""
+        for index, par in enumerate(self.params):
+            if bool(self.minuit.fixed[index]) != par.isConstant():
+                self.minuit.fixed[index] = par.isConstant()
+
     # -- running Minuit -----------------------------------------------------------
 
     def minimize(self, type: str = "", alg: str = "") -> int:
@@ -370,7 +384,7 @@ class RooMinimizer:
 
     def _migrad(self, minuit: Any) -> None:
         self._announce()
-        minuit.migrad(ncall=self.max_calls, iterate=1, use_simplex=False)
+        minuit.migrad(ncall=self.max_calls, iterate=1, use_simplex=False, resume=True)
 
     def _simplex(self, minuit: Any) -> None:
         self._announce()
@@ -380,28 +394,32 @@ class RooMinimizer:
         if not self.params:
             log(self, 4, "Minimization", "RooMinimizer::fitFCN(): FCN function has zero parameters")
             return -1
-        self.minuit, self._nfcn_zero = self._settings(), 0
-        self._cached = None
-        log(
-            self,
-            INFO,
-            "Minimization",
-            "[fitFCN] No discrete parameters, performing continuous minimization only",
-        )
+        # ``minimize`` hands Minuit its parameters before it freezes any: those that make no
+        # difference stay free there, where ``migrad`` and the rest fix them.
+        with frozen(self) if label != "MINIMIZE" else nullcontext():
+            self.minuit, self._nfcn_zero = self._settings(), 0
+            self._cached = None
+            profiled = fit(self, run)
+            valid = profiled or self.minuit.fmin.is_valid
+            self.status = self.minuit_status if valid else -1
+            self._determine_status()
+            self._back_propagate(minos=False)
+        self.history.append((label, self.status))
+        return self.status
+
+    def continuous(self, run: Any) -> None:
+        """One run of ``run`` over the real parameters, from where Minuit last was."""
         from .hffit import within
 
+        connected = {one.GetName() for one in self.function.getParameters(None)}
+        self._moving = [p for p in self.params if p.GetName() in connected]
         # One errstate around the whole run: the likelihood's per-evaluation guards
         # become null contexts beneath it, as a histogram fit's already are.
         with quiet_arithmetic(), within(self, run):
             run(self.minuit)
         self.minuit_status = _status(self.minuit.fmin)
-        self.status = self.minuit_status if self.minuit.fmin.is_valid else -1
         if self.print_level >= 0:  # Minuit's level is RooFit's plus one
             self._print_results()
-        self._determine_status()
-        self._back_propagate(minos=False)
-        self.history.append((label, self.status))
-        return self.status
 
     def _determine_status(self) -> None:
         """``determineStatus``: after each step, an error if no call so far gave a valid value."""
@@ -421,20 +439,20 @@ class RooMinimizer:
             )
             self.status = -1
             return self.status
-        with quiet_arithmetic():
+        with frozen(self), quiet_arithmetic():
+            self._fix_constants()
             self.minuit.hesse(ncall=self.max_calls)
-        self.status = getattr(self, "minuit_status", 0) + 100 * _hesse_code(self.minuit.fmin)
-        if self.status >= 100:
-            log(
-                self,
-                ERROR,
-                "Minimization",
-                "RooMinimizer::calculateHessErrors() Error when calculating Hessian",
-            )
-        self._determine_status()
-        self._back_propagate(minos=False)
+            self._determine_hesse_status()
+            self._back_propagate(minos=False)
         self.history.append(("HESSE", self.status))
         return self.status
+
+    def _determine_hesse_status(self) -> None:
+        self.status = getattr(self, "minuit_status", 0) + 100 * _hesse_code(self.minuit.fmin)
+        if self.status >= 100:
+            text = "RooMinimizer::calculateHessErrors() Error when calculating Hessian"
+            log(self, ERROR, "Minimization", text)
+        self._determine_status()
 
     def minos(self, params: Any = None) -> int:
         """MINOS for ``params``, or every free parameter: errors from where the likelihood rises by
@@ -451,10 +469,11 @@ class RooMinimizer:
         wanted = self._minos_wanted(params)
         if not wanted:
             return self.status
-        with quiet_arithmetic():
+        with frozen(self), quiet_arithmetic():
+            self._fix_constants()
             for name in wanted:
                 self._minos_one(name)
-        self._back_propagate(minos=True)
+            self._back_propagate(minos=True)
         self.history.append(("MINOS", self.status))
         return self.status
 

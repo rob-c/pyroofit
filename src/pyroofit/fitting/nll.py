@@ -33,26 +33,46 @@ from .tracing import IntegralTrace, normalised_parts
 __all__ = ["RooNLLVar", "create_nll"]
 
 
-def _log_terms(probs: np.ndarray[Any, Any], weights: np.ndarray[Any, Any]) -> tuple[Kahan, float]:
+def _log_terms(probs: np.ndarray[Any, Any], weights: np.ndarray[Any, Any],
+               template: Any = None) -> tuple[Kahan, float]:  # fmt: skip
     """``reduceNLL``: the sum of ``-w log p``, and the badness of the events that have none.
 
     A value at or below zero is as bad as it is below zero, a NaN as bad as
     its payload says (:mod:`..nanpack`) - an untagged NaN not at all, so the
     sum stays NaN - which is how ``getLog`` in ``RooBatchCompute`` scores them.
+    The logarithm of each event's ``template``, if there is one, is taken off first.
     """
     from ..nanpack import unpack
 
     if np.all(probs > 0) and np.all(weights != 0):
         with arithmetic_quiet(divide="ignore", invalid="ignore"):
-            terms = -weights * libm.log(probs)
+            terms = -weights * _less(libm.log(probs), template)
         return Kahan().extend(terms.ravel()), 0.0
     probs = np.broadcast_to(probs, weights.shape)
     keep = weights != 0
     probs, weights = probs[keep], weights[keep]
+    template = template[keep] if template is not None else None
     badness = float(np.sum(np.where(probs <= 0, -probs, 0.0)) + np.sum(unpack(probs)))
     with arithmetic_quiet(divide="ignore", invalid="ignore"):
-        terms = -weights * libm.log(probs)
+        terms = -weights * _less(libm.log(probs), template)
     return Kahan().extend(terms), badness
+
+
+def _less(logs: Any, template: Any) -> Any:
+    return logs if template is None else logs - libm.log(template)
+
+
+def _template(pdf: Any, data: Any, columns: Any, weights: Any) -> Any:
+    """``RooOffsetPdf``: each event's density in a histogram of the events themselves."""
+    from ..data.datahist import RooDataHist
+    from ..pdfs.histpdf import RooHistPdf
+
+    over = [one for one in data.get() if one.GetName() in pdf.dependents()]
+    names = frozenset(one.GetName() for one in over)
+    made = RooDataHist("data", "data", over)
+    at = made._bin_of({name: columns[name] for name in names})
+    made._weights = np.bincount(at, weights, minlength=made.numEntries()).astype(np.float64)
+    return np.asarray(RooHistPdf("offsetPdf", "offsetPdf", over, made).value(columns, names))
 
 
 def _normalised_over(pdf: Any, data: Any, conditional: Any) -> frozenset[str]:
@@ -78,6 +98,8 @@ class RooNLLVar(RooAbsReal):
         global_values: Any = None,
         name: str = "",
         offset: bool = False,
+        bin_offset: bool = False,
+        penalty: float = 0.0,
         copies: Any = None,
     ) -> None:
         super().__init__(name or f"nll_{pdf.GetName()}_{data.GetName()}", "-log(likelihood)")
@@ -94,6 +116,11 @@ class RooNLLVar(RooAbsReal):
         self._attach(data)
         self.offset = offset
         self._offset_value = 0.0
+        #: ``Offset("bin")``: each bin's term less what it is for a model that is the data.
+        self.bin_offset = bin_offset
+        self._templates: dict[int, Any] = {}
+        #: What the density's ``getCorrection`` was when the likelihood was made.
+        self.penalty = penalty
         #: The states of the fit's copy of the model, for the nodes that keep one (:mod:`..copies`).
         self._copies = copies
         self._announced = False
@@ -112,6 +139,7 @@ class RooNLLVar(RooAbsReal):
         self.columns = {k: v[keep] for k, v in data.columns().items()}
         self.w = data.weights()[keep]
         self.sumw = math.fsum(self.w.tolist())
+        self._templates = {}
 
     def setData(self, data: Any, cloneData: bool = True) -> bool:
         """The likelihood of the same density for other data - a toy's, as RooStats reuses it."""
@@ -129,7 +157,7 @@ class RooNLLVar(RooAbsReal):
         or an integral over a parameter asks: the others as they are."""
         given = [one for one in self.pdf.leaves() if one.GetName() in ctx]
         if not given:
-            return self.evaluate_nll()
+            return self.getVal()
         values = np.broadcast_arrays(*(np.asarray(ctx[one.GetName()], float) for one in given))
         saved = [one.getVal() for one in given]
         found = self._scanned(given, values)
@@ -143,7 +171,7 @@ class RooNLLVar(RooAbsReal):
         for index in np.ndindex(found.shape):
             for one, column in zip(given, values, strict=False):
                 one.setVal(float(column[index]))
-            found[index] = self.evaluate_nll()
+            found[index] = self.getVal()
         return found
 
     def evaluate_nll(self) -> float:
@@ -159,7 +187,9 @@ class RooNLLVar(RooAbsReal):
                     for part, over in reversed(normalised_parts(self.pdf, self.nset)):
                         part.announce_compiled(over, self.rng)
                 for constraint in reversed(self.constraints):  # last first, as RooFit compiles
-                    announce(constraint, self._constrained(constraint) & constraint.dependents())
+                    if not constraint.selfNormalized():
+                        over = self._constrained(constraint) & constraint.dependents()
+                        announce(constraint, over)
             self._trace.tell()
             return self._evaluate()
 
@@ -200,12 +230,12 @@ class RooNLLVar(RooAbsReal):
             return float(pack(self._badness))
         if self.offset and self._offset_value == 0.0:
             self._offset_value = total
-        return total - self._offset_value
+        return total - self._offset_value + self.penalty
 
     def _general_sum(self) -> float:
         from .hffit import total as native_total
 
-        fast = native_total(self)
+        fast = None if self.bin_offset else native_total(self)
         if fast is not None:
             return fast + self._constraint_sum() if self.constraints else fast
         channels = getattr(self.pdf, "channel_terms", None)
@@ -229,7 +259,7 @@ class RooNLLVar(RooAbsReal):
         weights = given * given if self._weight_squared else given
         with kernels.likelihood():
             probs = np.asarray(pdf.value(dict(columns), nset, self.rng), dtype=np.float64)
-        total, badness = _log_terms(probs, weights)
+        total, badness = _log_terms(probs, weights, self._template(pdf, columns, given))
         self._log_top(pdf, probs, weights, nset)
         self._badness += badness
         if self.extended and pdf.canBeExtended():
@@ -238,10 +268,18 @@ class RooNLLVar(RooAbsReal):
             total.add(float(math.fsum(weights.tolist())) * math.log(simulated))
         return total.total
 
+    def _template(self, pdf: Any, columns: Any, given: Any) -> Any:
+        """What ``Offset("bin")`` takes off the channel's events, worked out once."""
+        if not self.bin_offset:
+            return None
+        if id(pdf) not in self._templates:
+            self._templates[id(pdf)] = _template(pdf, self.data, columns, given)
+        return self._templates[id(pdf)]
+
     def _binned_channel(self, binned: Any, columns: Any, given: Any, simulated: int) -> float:
         """A binned channel: its bins' Poisson terms, and ``N log(channels)`` if simultaneous."""
         weights = given * given if self._weight_squared else given
-        total, events, bad = binned_terms(binned, columns, weights)
+        total, events, bad = binned_terms(binned, columns, weights, self.bin_offset)
         _log_binned(binned, bad, weights)
         if simulated:
             total.add(events * math.log(simulated))
@@ -252,7 +290,7 @@ class RooNLLVar(RooAbsReal):
         sumw = math.fsum(given.tolist())
         sumw2 = math.fsum(weights.tolist()) if self._weight_squared else 0.0
         expected = pdf.expected(nset, self.rng, fit=True)
-        return float(pdf.extendedTerm(sumw, expected, sumw2))
+        return float(pdf.extendedTerm(sumw, expected, sumw2, self.bin_offset))
 
     def _log_top(self, pdf: Any, probs: Any, weights: Any, nset: frozenset[str]) -> None:
         """The likelihood's own messages: each event whose density is not positive, or NaN."""
@@ -291,7 +329,7 @@ class RooNLLVar(RooAbsReal):
         return 0.5
 
     def getParameters(self, observables: Any = None, stripDisconnected: bool = True) -> RooArgSet:
-        found = RooArgSet(self.pdf.getParameters(self.data))
+        found = RooArgSet(self.pdf.getParameters(self.data, stripDisconnected))
         for constraint in self.constraints:
             found.add(constraint.getParameters(self.data))
         return RooArgSet(
@@ -299,7 +337,9 @@ class RooNLLVar(RooAbsReal):
         ).sorted_copy()
 
     def getVal(self, nset: Any = None) -> float:
-        return float(self.evaluate_nll())
+        """The likelihood whole: ROOT hides the offset its minimiser works with."""
+        found = self.evaluate_nll()  # which works the offset out, the first time
+        return float(found + self._offset_value)
 
 
 def _any_binned(pdf: Any) -> bool:
@@ -336,7 +376,7 @@ def _log_binned(binned: Any, bad: list[tuple[int, float]], weights: Any) -> None
 
 def _top_node(pdf: Any, nset: frozenset[str], rng: Any) -> tuple[Any, Any, Any]:
     """What RooFit calls the density a likelihood takes the logarithm of, and its inputs' values."""
-    if not pdf.selfNormalized():
+    if pdf.divided_in_fit():
         return (
             ("norm", id(pdf)),
             lambda: pdf.normalized_origin(nset, rng),
