@@ -11,7 +11,8 @@ from typing import Any
 import numpy as np
 import pytest
 
-from pyroofit.cmdargs import make
+from pyroofit import mcstudydata
+from pyroofit.cmdargs import commands, make
 from pyroofit.collections import RooArgList, RooArgSet
 from pyroofit.mcmodules import (
     RooAbsMCStudyModule,
@@ -242,3 +243,25 @@ def test_a_study_not_run_yet_has_an_empty_dataset(made: Any, capsys: Any) -> Non
     assert module.finalizeRun() == {"mean_gen": []}
     assert study.fitParDataSet().numEntries() == 0
     assert "Fit parameter 'mean' does not have an error." in capsys.readouterr().out
+
+
+def test_a_pull_is_framed_on_three_either_side_unless_told_otherwise(
+    made: Any, monkeypatch: Any
+) -> None:
+    """``plotPull(param)`` is ROOT's form of plain numbers, ``lo``, ``hi``, ``nbins`` and whether
+    to fit; options choose the other form, framed round the pulls themselves."""
+    fitted: list[Any] = []
+
+    def kept(study: Any, name: str, args: Any, kwargs: Any, symmetric: bool) -> Any:
+        return commands(args, kwargs)
+
+    monkeypatch.setattr(mcstudydata, "plot_column", kept)
+    monkeypatch.setattr(mcstudydata, "_fit_gauss", lambda frame, data: fitted.append(frame))
+    study = RooMCStudy(made.gauss, made.x, Silence=True)
+
+    def asked(*args: Any, **kwargs: Any) -> list[tuple[Any, ...]]:
+        return [tuple(one.args) for one in study.plotPull(made.mean, *args, **kwargs).given]
+
+    assert asked() == [(-3.0, 3.0), (25,), (False,)] and not fitted
+    assert asked(-2, 4, 12, True) == [(-2, 4), (12,), (True,)] and len(fitted) == 1
+    assert asked(Bins=40) == [(40,)]

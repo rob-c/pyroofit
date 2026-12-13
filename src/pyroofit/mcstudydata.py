@@ -142,8 +142,19 @@ def plot_column(
     return frame
 
 
+def _plain_pull(lo: float = -3.0, hi: float = 3.0, nbins: int = 25,
+                fit: bool = False) -> tuple[RooCmdArg, ...]:  # fmt: skip
+    return RooCmdArg("Range", lo, hi), RooCmdArg("Bins", nbins), RooCmdArg("FitGauss", fit)
+
+
 def plot_pull(study: Any, param: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
-    """``plotPull``: the pulls, framed symmetrically, with a Gaussian fitted if ``FitGauss``."""
+    """``plotPull``: the pulls, framed symmetrically, with a Gaussian fitted if ``FitGauss``.
+
+    Without options it is ROOT's other form, ``plotPull(param, lo, hi, nbins, fitGauss)``,
+    whose own frame is [-3, 3] in 25 bins.
+    """
+    if not kwargs and not any(isinstance(a, RooCmdArg) for a in args):
+        args = _plain_pull(*args)
     options = commands([a for a in args if isinstance(a, RooCmdArg)], kwargs)
     frame = plot_column(study, f"{param.GetName()}pull", args, kwargs, symmetric=True)
     if options.get("FitGauss", 0, False):
