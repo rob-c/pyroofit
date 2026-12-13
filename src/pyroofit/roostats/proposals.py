@@ -12,7 +12,8 @@ from __future__ import annotations
 from typing import Any
 
 from pyroofit.collections import RooArgList, RooArgSet, as_list
-from pyroofit.messages import ERROR, log
+from pyroofit.messages import ERROR, INFO, log
+from pyroofit.printing import g
 
 from .markov import ProposalFunction
 
@@ -89,7 +90,8 @@ class PdfProposal(ProposalFunction):
 
 
 class ProposalHelper:
-    """Builds a ``PdfProposal``: a Gaussian about the point, perhaps mixed with a uniform one."""
+    """Builds a ``PdfProposal``: a Gaussian about the point, perhaps mixed with a uniform one
+    and with a keys density of points given as clues to where the likelihood is."""
 
     def __init__(self) -> None:
         self._prop = PdfProposal()
@@ -100,6 +102,9 @@ class ProposalHelper:
         self._uniform_frac = -1.0
         self._cache = -1
         self._updates = False
+        self._clues: Any = None
+        self._clues_options: Any = None
+        self._clues_frac = -1.0
 
     def SetPdf(self, pdf: Any) -> None:
         self._pdf = pdf
@@ -130,11 +135,27 @@ class ProposalHelper:
         self._updates = bool(flag)
 
     def SetClues(self, clues: Any) -> None:
-        from pyroofit import errors as _errors
+        """A dataset of the variables, dense where the chain should be sent."""
+        self._clues = clues
 
-        raise _errors.unsupported_error(
-            "ProposalHelper's clues are a RooNDKeysPdf, which xrdroot's RooFit does not have yet"
-        )
+    def SetCluesOptions(self, options: Any) -> None:
+        """The options of the clues' ``RooNDKeysPdf``: ``"ma"``, its own, if none are set."""
+        self._clues_options = str(options)
+
+    def SetCluesFraction(self, fraction: float) -> None:
+        self._clues_frac = float(fraction)
+
+    def _clues_pdf(self) -> Any:
+        """``CreateCluesPdf``: ``cluesPdf``, the density of the clues, and what share it has."""
+        from pyroofit.pdfs.ndkeys import RooNDKeysPdf
+
+        options = {} if self._clues_options is None else {"options": self._clues_options}
+        made = RooNDKeysPdf("cluesPdf", "Clues PDF", self._vars, self._clues, **options)
+        if self._clues_frac < 0:
+            self._clues_frac = 0.2
+        log(None, INFO, "InputArguments", f"added clues from dataset {self._clues.GetName()} "
+            f"with fraction {g(self._clues_frac)}")  # fmt: skip
+        return made
 
     def _gaussian(self) -> Any:
         """``CreatePdf``: ``mvg``, a Gaussian in the variables about ``mu__<name>`` copies."""
@@ -154,13 +175,17 @@ class ProposalHelper:
         return RooMultiVarGaussian("mvg", "MVG Proposal", xs, mus, self._cov)
 
     def GetProposalFunction(self) -> PdfProposal:
-        """The proposal: ``proposalFunction``, the Gaussian - and the uniform part - summed."""
+        """The proposal: ``proposalFunction``, the Gaussian - and the clues and the uniform part -
+        summed."""
         from pyroofit.pdfs.addpdf import RooAddPdf
         from pyroofit.pdfs.basic import RooUniform, ref
 
         if self._pdf is None:
             self._pdf = self._gaussian()
         components, coefs = [], []
+        if self._clues is not None:
+            components.append(self._clues_pdf())
+            coefs.append(ref(self._clues_frac))
         if self._uniform_frac > 0.0:
             components.append(RooUniform("uniform", "Uniform Proposal PDF", list(self._vars)))
             coefs.append(ref(self._uniform_frac))

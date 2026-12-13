@@ -100,6 +100,21 @@ class RooFormula:
         found = self._compiled(values)
         return found if np.ndim(found) else float(found)
 
+    def anonymous(self, over: list[str], ctx: dict[str, Any], actual: Any) -> Any:
+        """The formula without its variables' names, as an integral over those called ``over``
+        sees it: which of them each input is, or the number it is fixed at. Two formulas alike
+        in this have one integral. ``None``, if an input is a function or is not one number."""
+        inputs: list[Any] = []
+        for i, one in zip(self.used, actual, strict=True):
+            if one.GetName() in over:
+                inputs.append((i, "over", over.index(one.GetName())))
+                continue
+            value = ctx.get(one.GetName(), one.getVal() if one.isFundamental() else None)
+            if value is None or np.ndim(value):
+                return None
+            inputs.append((i, "at", float(value)))
+        return self.text, tuple(inputs)
+
     def numbered(self) -> str:
         """``formulaString()``: the formula RooFit compiles, its variables ``x[0]``, ``x[1]``."""
         return ALIAS.sub(r"x[\1]", self.text)

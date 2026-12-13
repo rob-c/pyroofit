@@ -29,6 +29,12 @@ def counted(made: Any) -> tuple[Any, int]:
     return found, Counted.calls
 
 
+@pytest.fixture(autouse=True)
+def nothing_remembered() -> None:
+    """Another test's integral of the same formula is not to answer for this one's."""
+    integration.ANONYMOUS.clear()
+
+
 @pytest.fixture
 def plane() -> tuple[Any, Any, Any, Any]:
     x, y = RooRealVar("x", "x", 0, 1), RooRealVar("y", "y", 0, 2)
@@ -68,6 +74,7 @@ def test_a_cubature_is_made_once_for_events_its_function_does_not_see(plane: Any
     alone, one = counted(lambda: whole.compute({}))
     events = {"other": np.arange(50.0)}
     integration.AHEAD.clear()
+    integration.ANONYMOUS.clear()
     many, fifty = counted(lambda: func.integrate(frozenset({"x", "y"}), events, None))
     assert np.all(many == alone) and fifty <= one
 
@@ -79,3 +86,41 @@ def test_only_the_cuts_over_the_last_limits_are_kept(plane: Any) -> None:
         x.setRange(0, high)
         assert func.integrate(both, {}, None) == pytest.approx(2 * high**2 / 2 * 2 + 2 * high)
     assert [ends for _, ends in integration.AHEAD[func]] == [((0.0, 3.0), (0.0, 2.0))]
+
+
+def another(slope: Any, text: str = "s*a*b + 1") -> tuple[Any, Any]:
+    """The plane's formula by other names, and what it is integrated over."""
+    a, b = RooRealVar("a", "a", 0, 1), RooRealVar("b", "b", 0, 2)
+    made = Counted("g", text, [slope, a, b])
+    return made, RooArgSet(a, b)
+
+
+def test_a_formula_by_other_names_has_the_integral_already_made(plane: Any) -> None:
+    func, x, y, slope = plane
+    first = func.createIntegral(RooArgSet(x, y)).getVal()
+    s = RooRealVar("s", "s", 2.0, 0, 5)
+    twin, over = another(s)
+    assert counted(twin.createIntegral(over).getVal) == (first, 0)
+    s.setVal(3.0)
+    again, calls = counted(twin.createIntegral(over).getVal)
+    assert calls > 0 and again != first
+    other, over = another(slope, "slope*a*b + 2")
+    assert counted(other.createIntegral(over).getVal)[1] > 0
+
+
+def test_a_formula_of_a_function_is_integrated_for_itself(plane: Any) -> None:
+    """Its value is of variables the formula does not name."""
+    _, _, _, slope = plane
+    twice = RooFormulaVar("twice", "2*slope", [slope])
+    for _ in range(2):
+        made, over = another(twice, "twice*a*b + 1")
+        assert counted(made.createIntegral(over).getVal)[1] > 0
+
+
+def test_only_the_last_few_shared_integrals_are_kept(plane: Any) -> None:
+    func, x, y, slope = plane
+    whole = func.createIntegral(RooArgSet(x, y))
+    for step in range(integration.KEPT + 4):
+        slope.setVal(0.1 * step)
+        assert whole.getVal() == pytest.approx(0.1 * step + 2)
+    assert len(integration.ANONYMOUS) == integration.KEPT

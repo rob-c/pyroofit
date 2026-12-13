@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from pyroofit.collections import RooArgSet
-from pyroofit.errors import UnsupportedFeatureError
 from pyroofit.roostats.markov import MarkovChain
 from pyroofit.roostats.mcmc import MCMCInterval
 from pyroofit.variables import RooRealVar
@@ -53,12 +52,6 @@ def test_each_answer_is_the_parameters_end_with_why(found: Any, capsys: Any) -> 
         assert capsys.readouterr().out == f"{head}{said}, {CHECK}  Returning {returned}\n"
 
 
-def test_a_chain_that_has_a_density_or_a_sparse_histogram_is_refused(found: Any) -> None:
+def test_there_is_no_part_of_the_density_inside(found: Any) -> None:
     _, interval = found
-    interval.SetNumBurnInSteps(0)
-    with pytest.raises(UnsupportedFeatureError, match="a keys density"):
-        interval.SetConfidenceLevel(0.9)
-    interval.SetUseKeys(False)
-    interval.SetUseSparseHist(True)
-    with pytest.raises(UnsupportedFeatureError, match="a sparse histogram"):
-        interval.SetConfidenceLevel(0.9)
+    assert interval.GetPosteriorKeysProduct() is None

@@ -109,6 +109,18 @@ class RooProfileLL(RooAbsReal):
             for par, value in before:
                 par.setVal(value)
 
+    def createHistogram(self, name: str, first: Any = None, *args: Any, **kwargs: Any) -> Any:
+        """``RooAbsReal::createHistogram``, of a copy with parameters of its own: it finds the
+        minimum from where they are now, and this profile and its parameters never hear of it."""
+        parameters = self._nll.getParameters()
+        before = parameters.snapshot()
+        copy = RooProfileLL(self._name, self._title, self._nll, list(self._obs))
+        try:
+            copy.getVal()
+            return RooAbsReal.createHistogram(copy, name, first, *args, **kwargs)
+        finally:
+            parameters.assign(before)
+
     def _plotted_copy(self) -> RooProfileLL:
         """``RooProfileLL``'s copy constructor as plotting makes it: the minima it knew, but not
         that they hold, and nuisance parameters of its own (:meth:`plotOn`)."""

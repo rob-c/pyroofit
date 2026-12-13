@@ -18,7 +18,9 @@ events integrates for every event at the same time.
 from __future__ import annotations
 
 import weakref
-from collections.abc import Callable
+from collections import OrderedDict
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from functools import partial
 from typing import Any
 
@@ -36,6 +38,9 @@ EPS = 1e-7
 #: ``RooIntegrator1D``'s most refinements, and how many points it extrapolates from.
 MAX_STEPS = 20
 N_POINTS = 5
+
+#: Who is counting the cubatures that stop short of their precision: see :func:`short_of_precision`.
+COUNTING: list[dict[str, int]] = []
 
 Integrand = Callable[[np.ndarray[Any, Any]], Any]
 
@@ -465,6 +470,51 @@ def _nested(
     return integrate(func, along, low, high, selected)
 
 
+@contextmanager
+def short_of_precision() -> Iterator[None]:
+    """The life of what makes its integrals inside: at its end ``RooAdaptiveIntegratorND``'s
+    destructor says how many of each function's stopped at the limit of evaluations short of
+    their precision. It says so then and not at each, its allowance of warnings being zero."""
+    from .cubature import suppressed_warnings_summary
+
+    COUNTING.append({})
+    try:
+        yield
+    finally:
+        for name, count in COUNTING.pop().items():
+            log(None, WARNING, "NumericIntegration", suppressed_warnings_summary(name, count))
+
+
+#: The last few cubatures of formulas, by the formula and all they depend on.
+ANONYMOUS: OrderedDict[Any, Any] = OrderedDict()
+#: How many of them are kept: a likelihood's copies of one formula ask for it one after another.
+KEPT = 16
+
+
+def _shared(func: Any, rest: list[str], ctx: dict[str, Any], limits: Any, made: Any) -> Any:
+    """``made()``, a cubature of ``func`` - or the one already made of the same formula, between
+    the same limits, of variables by other names. A likelihood with a density that it normalises
+    and whose integral is also its number of events has two copies of one integral, which is all
+    the time it takes when that does not converge."""
+    formula = getattr(func, "formula", None)
+    form = formula.anonymous(rest, ctx, func.actual) if formula is not None else None
+    if form is None:
+        return made()
+    key = (type(func), form, limits)
+    if key not in ANONYMOUS:
+        ANONYMOUS[key] = made()
+        if len(ANONYMOUS) > KEPT:
+            ANONYMOUS.popitem(last=False)
+    return ANONYMOUS[key]
+
+
+def _precise(name: str, result: Any) -> Any:
+    """A cubature's value, counted if it stopped short of its precision."""
+    if result.status == 1 and COUNTING:
+        COUNTING[-1][name] = COUNTING[-1].get(name, 0) + 1
+    return result.value
+
+
 def _cubature(
     func: Any,
     rest: list[str],
@@ -481,10 +531,13 @@ def _cubature(
     key = f"maxEval{dimension}D" if dimension < 4 else "maxEvalND"
     maximum = int(config.getConfigSection("RooAdaptiveIntegratorND").getRealValue(key))
     shape, events = _events(_outside(func, rest, ctx))
-    ahead = _ahead(func, tuple(rest), tuple((float(low), float(high)) for low, high in bounds))
+    ends = tuple((float(low), float(high)) for low, high in bounds)
+    ahead, tolerance = _ahead(func, tuple(rest), ends), config.epsRel()
     found = np.empty(shape)
     for index, c in events:
-        found[index] = ahead.integral(_integrand(inner, c, rest), config.epsRel(), maximum).value
+        made = partial(ahead.integral, _integrand(inner, c, rest), tolerance, maximum)
+        found[index] = _precise(
+            func.GetName(), _shared(func, rest, c, (ends, tolerance, maximum), made))  # fmt: skip
     return found if shape else float(found)
 
 
