@@ -96,5 +96,9 @@ class RooFormula:
         found = self._compiled(values)
         return found if np.ndim(found) else float(found)
 
+    def numbered(self) -> str:
+        """``formulaString()``: the formula RooFit compiles, its variables ``x[0]``, ``x[1]``."""
+        return re.sub(r"_rf(\d+)_", r"x[\1]", self.text)
+
     def GetTitle(self) -> str:
         return self.expression

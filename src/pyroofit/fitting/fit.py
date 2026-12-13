@@ -205,6 +205,9 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
     observed = frozenset(one.GetName() for one in pdf.getObservables(data))
     constraints, constrained, global_values = _constraints(pdf, data, options)
     fitted = copies.copies_of(pdf, "fit", observed)
+    for node in pdf._walk():
+        if hasattr(node, "made_for_fit"):
+            node.made_for_fit()
     log(
         pdf,
         INFO,

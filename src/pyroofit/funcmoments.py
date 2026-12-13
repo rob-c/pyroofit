@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 
+from .arg import integral_key
 from .collections import as_list
 from .functions import RooFormulaVar, RooProduct
 from .numintconfig import by_bins
@@ -34,6 +35,7 @@ class RooAbsMoment(RooAbsReal):
         self.order, self.root = int(order), bool(root)
         self._nset = as_list(nset)
         self._mean: Any = None
+        self._begin()
         self._names = frozenset([x.GetName(), *(one.GetName() for one in self._nset)])
 
     def mean(self, *_: Any) -> Any:
@@ -44,12 +46,35 @@ class RooAbsMoment(RooAbsReal):
         self._mean = make_moment(self.func, self.x, self._nset or None, 1)
         return self._mean
 
+    def _begin(self) -> None:
+        """Nothing integrated yet, as of a moment just made or just copied."""
+        self._last: tuple[Any, Any] = (None, None)
+        self._announced = False
+
+    def _copy_constructed(self) -> None:
+        self._begin()
+
     def _ratio(self, weighted: Any, ctx: Context) -> Any:
-        """The integral of ``weighted`` over the function's own."""
+        """The integral of ``weighted`` over the function's own, made again only when something
+        it depends on has moved: a morph of fixed shapes asks for it at every step of a fit."""
         if self.func.isBinnedDistribution(self._names):
             by_bins(weighted, 1, 2, 3)
-        own = self.func.integrate(self._names, ctx)
-        return weighted.integrate(self._names, ctx) / own
+        key = integral_key(self.func, self._names, ctx, None)
+        if key is not None and key == self._last[0]:
+            return self._last[1]
+        found = self._integral(weighted, ctx) / self._integral(self.func, ctx)
+        self._last, self._announced = (key, found), True
+        return found
+
+    def _integral(self, func: Any, ctx: Context) -> Any:
+        """One of the two, with ``RooRealIntegral``'s word on it the first time it is made."""
+        from .integration import announce
+
+        if not self._announced:
+            over = ",".join(one.GetName() for one in self._nset)
+            label = f"{func.GetName()}_Int[{over}]_Norm[{over}]" if over else None
+            announce(func, self._names, label=label)
+        return func.integrate(self._names, ctx)
 
 
 class RooFirstMoment(RooAbsMoment):

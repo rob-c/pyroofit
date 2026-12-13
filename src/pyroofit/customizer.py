@@ -42,6 +42,8 @@ def redirect(node: Any, given: list[Any]) -> None:
     for key, value in list(vars(node).items()):
         if id(value) in swapped:
             node.__dict__[key] = swapped[id(value)]
+    if hasattr(node, "redirected"):
+        node.redirected()
     node.__dict__.pop("_norm_cache", None)  # its key is the leaves' values, not the nodes
     graph_changed()
 

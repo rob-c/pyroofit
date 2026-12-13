@@ -14,6 +14,7 @@ range in closed form whenever the input can, as ``RooRealIntegral`` does through
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -25,6 +26,7 @@ from ..binning import RooBinning
 from ..collections import RooArgList, as_list
 from ..customizer import RooCustomizer
 from ..funcmoments import make_moment
+from ..functions import RooFormulaVar
 from ..numintconfig import bin_integrated
 from ..real import Context, RooAbsReal
 from ..variables import RooRealVar
@@ -190,7 +192,7 @@ class RooMomentMorphFuncND(RooAbsReal):
 
     def useHorizontalMorphing(self, flag: bool) -> None:
         """Whether the inputs are moved, or only added where they are."""
-        self._horizontal, self._morphs = bool(flag), {}
+        self._horizontal, self._inputs, self._morphs = bool(flag), None, {}
 
     def setBinIntegrator(self, allVars: Any) -> bool:
         """Integrate over the one observable given by its own bins."""
@@ -256,31 +258,51 @@ class RooMomentMorphFuncND(RooAbsReal):
 
     def _moments(self, ctx: Context) -> list[list[tuple[float, float]]]:
         """Each input's mean and width in each observable."""
-        over = list(self.observables) if len(self.observables) > 1 else None
         found = []
-        for _, sigmas in self._prepared(over):
+        for _, sigmas in self._prepared():
             found.append([(float(one.mean().compute(ctx)), float(one.compute(ctx)))
                           for one in sigmas])  # fmt: skip
         return found
 
-    def _prepared(self, over: Any) -> Any:
+    def _prepared(self) -> Any:
         """The moved inputs and their widths' functions, made the first time they are asked for."""
         if self._inputs is None:
             observables = list(self.observables)
+            over, moved = observables if len(observables) > 1 else None, self._horizontal
             self._inputs = [
                 (
                     _Moved(index, pdf, observables),
-                    [make_moment(pdf, x, over, 2, True, True) for x in observables],
+                    [make_moment(pdf, x, over, 2, True, True) for x in observables if moved],
                 )
                 for index, pdf in enumerate(self.pdfs)
             ]
+            if moved and not self._pdf_mode:
+                self._unset([sigmas for _, sigmas in self._inputs])
         return self._inputs
+
+    def _unset(self, sigmas: list[list[Any]]) -> None:
+        """RooFit works each input's offset out once before it has set any fraction: with a
+        width of zero to stretch to, where it is moved to is no number, and it says so."""
+        for index, across in enumerate(sigmas):
+            for at, sigma in enumerate(across):
+                if index == 0:  # the sum of the widths, which is all of them, for the first slope
+                    for one in sigmas:
+                        one[at].getVal()
+                name = self.GetName()
+                given = [sigma.mean(), RooRealVar(f"{name}_pos_{at}", "", 0.0),
+                         RooRealVar(f"{name}_slope_{index}_{at}", "", math.inf)]  # fmt: skip
+                offset = RooFormulaVar(f"{name}_offset_{index}_{at}", "@0-(@1*@2)", given)
+                offset.logEvalError("function value is NAN")
+
+    def made_for_fit(self) -> None:
+        """A likelihood's copy is made of the moved inputs, which are made for it first."""
+        self._prepared()
 
     def _lines(self, ctx: Context, shares: list[float]) -> list[list[tuple[float, float]]]:
         """The slope and the offset of each input in each observable."""
-        moments = self._moments(ctx)
         if not self._horizontal:
-            return [[(1.0, 0.0)] * len(self.observables) for _ in moments]
+            return [[(1.0, 0.0)] * len(self.observables) for _ in self._prepared()]
+        moments = self._moments(ctx)
         middle = [_shared(shares, across) for across in zip(*moments, strict=True)]
         if not all(width for _, width in middle):
             raise _errors.unsupported_error(

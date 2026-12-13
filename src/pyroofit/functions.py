@@ -38,6 +38,16 @@ class RooFormulaVar(RooAbsReal):
         self._expression = expression or str(title)
         self.formula = RooFormula(self._expression, dependents)
         self.actual = self._list_proxy("actualVars", self.formula.actual())
+        self._shown = self.formula.numbered()
+
+    def redirected(self) -> None:
+        """``redirectServersHook``: one given other inputs shows the formula as it was written."""
+        self._shown = self._expression
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Any:
+        made = super().__deepcopy__(memo)
+        made.redirected()
+        return made
 
     def compute(self, ctx: Context) -> Any:
         return self.formula.evaluate(ctx, self.actual)
@@ -47,10 +57,11 @@ class RooFormulaVar(RooAbsReal):
         return self.formula.evaluate(ctx, self.actual, nset)
 
     def printMetaArgs(self) -> str:
-        return f'formula="{self._expression}" '
+        return f'formula="{self._shown}" '
 
     def expression(self) -> str:
-        return self._expression
+        """``expression()``: each variable by its number, ``x[0]``, until given other inputs."""
+        return self._shown
 
     def dependents_list(self) -> list[Any]:
         return list(self.actual)
