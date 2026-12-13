@@ -29,6 +29,7 @@ from pyroofit.pdfs.realsum import RooRealSumPdf
 from pyroofit.pdfs.simultaneous import RooSimultaneous
 from pyroofit.rng import generator
 from pyroofit.variables import RooRealVar
+from rootsnumbers import ROOTS_MACHINE
 
 
 def _lines(capsys: Any, *without: str) -> list[str]:
@@ -132,7 +133,9 @@ def test_minimising_tries_each_choice_and_ends_at_the_best(capsys: Any) -> None:
         "Unfreezing disconnected parameters: (l)",
     ]
     result = minimizer.save()
-    assert result.edm() == pytest.approx(1.36693e-07, rel=1e-5)
+    # The distance left to the minimum is a difference of nearly equal numbers: rounding each
+    # product and sum twice, as x86-64 does, moves it by four parts in a thousand.
+    assert result.edm() == pytest.approx(1.36693e-07, rel=1e-5 if ROOTS_MACHINE else 1e-2)
     assert made.slope.getVal() == pytest.approx(-0.148338, rel=1e-5)
     result.Print("v")
     assert "                     i         _pdf1(idx = 1)\n" in capsys.readouterr().out
