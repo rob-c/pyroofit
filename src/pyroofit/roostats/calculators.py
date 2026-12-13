@@ -16,8 +16,10 @@ from pyroofit.collections import RooArgSet, as_list
 from pyroofit.messages import ERROR, INFO, PROGRESS, log
 from pyroofit.printing import g
 
+from .detail import as_row
 from .hypotest import HypoTestResult
 from .sampling import SamplingDistribution
+from .teststats import fit_as_args
 from .toymc import ToyMCSampler
 
 __all__ = ["FrequentistCalculator", "HybridCalculator", "HypoTestCalculatorGeneric"]
@@ -122,16 +124,20 @@ class HypoTestCalculatorGeneric:
         observed = float(statistics[0].getVal())
         log(None, PROGRESS, "Generation", f"Test Statistic on data: {g(observed)}")
         both.assign(saved)
-        null = self._distribution(self._null, self._pre_null, observed)
+        null, null_detail = self._distribution(self._null, self._pre_null, observed)
         both.assign(saved)
-        alt = self._alt_distribution(observed)
+        alt, alt_detail = self._alt_distribution(observed)
         result = HypoTestResult("HypoTestCalculator_result")
         result.SetPValueIsRightTail(self._sampler.GetTestStatistic().PValueIsRightTail())
         result.SetTestStatisticData(observed)
         result.SetAltDistribution(alt)
         result.SetNullDistribution(null)
+        result.SetAltDetailedOutput(alt_detail)
+        result.SetNullDetailedOutput(null_detail)
         if len(statistics) > 1:
             result.SetAllTestStatisticsData(statistics)
+        if self.GetFitInfo() is not None:
+            result.SetFitInfo(as_row(self.GetFitInfo()))
         both.assign(saved)
         return result
 
@@ -143,8 +149,9 @@ class HypoTestCalculatorGeneric:
         ):
             self._sampler.SetNEventsPerToy(self._data.sumEntries())
 
-    def _distribution(self, model: Any, hook: Any, observed: float) -> Any:
-        """One hypothesis' sampling distribution: its hook, then its toys."""
+    def _distribution(self, model: Any, hook: Any, observed: float) -> tuple[Any, Any]:
+        """One hypothesis' sampling distribution: its hook, then its toys - and the toys'
+        dataset, where it holds more than the one statistic."""
         self._setup(model)
         point = RooArgSet(list(as_list(model.GetParametersOfInterest())))
         if hook(point, observed) != 0:
@@ -153,10 +160,11 @@ class HypoTestCalculatorGeneric:
         self._events_if_needed(model)
         found = self._sampler.GetSamplingDistributions(point)
         if found is None:
-            return None
-        return SamplingDistribution(found.GetName(), found.GetTitle(), found)
+            return None, None
+        made = SamplingDistribution(found.GetName(), found.GetTitle(), found)
+        return made, found if len(found.get()) > 1 else None
 
-    def _alt_distribution(self, observed: float) -> Any:
+    def _alt_distribution(self, observed: float) -> tuple[Any, Any]:
         """The alternate's distribution - from the same seed each time, if asked."""
         from pyroofit.rng import generator
 
@@ -273,7 +281,7 @@ class FrequentistCalculator(_Toys):
             profile.minimizer().setPrintLevel(_default_print_level() - 1)
             profile.getVal()
             if self._fit_info is not None:
-                self._fit_info.add(_fit_as_set(profile.minimizer().save(), f"fit{which}_"))
+                self._fit_info.add(fit_as_args(profile.minimizer().save(), f"fit{which}_"))
 
     def _profiled(self, model: Any, mles: Any, which: str) -> None:
         """The nuisance parameters at their best fit to the data with the parameters of interest
@@ -309,17 +317,6 @@ def _given(params: Any, rest: Any, nuisance: Any, mles: Any, which: str) -> bool
     params.assign(mles)
     rest.add(list(mles), True)
     return not [p for p in nuisance if mles.find(p.GetName()) is None]
-
-
-def _fit_as_set(fit: Any, prefix: str) -> list[Any]:
-    """``DetailedOutputAggregator::GetAsArgSet``: a fit's status, minimum and parameters."""
-    from pyroofit.variables import RooRealVar
-
-    found = [RooRealVar(f"{prefix}minNLL", "", fit.minNll()),
-             RooRealVar(f"{prefix}fitStatus", "", fit.status())]  # fmt: skip
-    for par in fit.floatParsFinal():
-        found.append(RooRealVar(f"{prefix}{par.GetName()}", par.GetTitle(), par.getVal()))
-    return found
 
 
 class HybridCalculator(_Toys):
