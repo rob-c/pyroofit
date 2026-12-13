@@ -176,10 +176,16 @@ class RooMomentMorphFuncND(RooAbsReal):
         self._horizontal, self._pdf_mode = True, False
         self._inputs: Any = None
         self._morphs: dict[Any, Any] = {}
+        self._corners = self._no_corners()
 
     def _copy_constructed(self) -> None:
         """A copy makes its own cache: its inputs may have been given other observables."""
         self._inputs, self._morphs = None, {}
+        self._corners = self._no_corners()
+
+    def _no_corners(self) -> list[int]:
+        """The function at each corner of a cell before any was looked for: the first one."""
+        return [0] * 2 ** len(self.grid.binnings)
 
     # -- how it morphs ------------------------------------------------------------
 
@@ -200,22 +206,30 @@ class RooMomentMorphFuncND(RooAbsReal):
 
     # -- fractions ----------------------------------------------------------------
 
+    def _look(self, ctx: Context) -> None:
+        """Find the functions at the corners of the cell the parameters are in.
+
+        RooFit keeps the last one found for a corner, and one the grid has no function for stays
+        as it was: what is morphed there then depends on where the parameters have been.
+        """
+        if self._setting not in (self.Linear, self.NonLinearLinFractions):
+            return
+        at = tuple(float(one.compute(ctx)) for one in self.parameters)
+        for number, corner in enumerate(self.grid.corners(at)):
+            if corner in self.grid.points:
+                self._corners[number] = self.grid.points.index(corner)
+
     def _linear(self, at: Point) -> list[float]:
         """The fractions of the cell's corners, by a product of distances from the first."""
         corners = self.grid.corners(at)
         inverse = np.linalg.inv([_terms(one, corners[0]) for one in corners])
         distances = _terms(at, corners[0])
         found = [0.0] * len(self.grid.pdfs)
-        for index, corner in enumerate(corners):
+        for index, function in enumerate(self._corners):
             fraction = 0.0
             for row, distance in enumerate(distances):
                 fraction += float(inverse[row][index]) * distance
-            if corner not in self.grid.points:
-                raise ValueError(
-                    f"{self.GetName()} has no function at the corner {corner} of the grid cell its "
-                    "parameters are in: give the grid one with addPdf"
-                )
-            found[self.grid.points.index(corner)] += fraction
+            found[function] += fraction
         return found
 
     def _polynomial(self, at: Point) -> list[float]:
@@ -322,11 +336,13 @@ class RooMomentMorphFuncND(RooAbsReal):
         """What the sum is made of at these parameters. A fit asks for the same ones again and
         again, so the last few are kept - unless the integrals are at one value of an
         observable."""
+        self._look(ctx)
         observables = {one.GetName() for one in self.observables}
         if names and not names >= observables:
             return self._built(ctx, names, rng)
         others = sorted(self.dependents() - observables)
-        key = (names, rng, *(float(self.variable(one).compute(ctx)) for one in others))
+        values = (float(self.variable(one).compute(ctx)) for one in others)
+        key = (names, rng, *self._corners, *values)
         if key not in self._morphs:
             if len(self._morphs) >= KEPT:
                 self._morphs.clear()
@@ -373,6 +389,10 @@ class RooMomentMorphFuncND(RooAbsReal):
 
     def compute(self, ctx: Context) -> Any:
         return self._each(ctx, frozenset(), None)
+
+    def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
+        """Its inputs each normalised over ``nset``, as a density's, in the mode for that."""
+        return self.value_over(ctx, nset, rng)
 
     def value_over(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
         names = frozenset(nset or ()) & {one.GetName() for one in self.observables}

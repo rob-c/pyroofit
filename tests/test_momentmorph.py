@@ -280,15 +280,31 @@ def test_a_density_in_two_observables_is_normalised_over_one_at_each_value_of_th
     assert made._morphs == {}  # what depends on y is not kept
 
 
-def test_a_cell_with_a_corner_the_grid_has_no_function_for_is_refused(model: Model) -> None:
-    grid = Morph.Grid2(RooUniformBinning(0, 2, 2))
-    grid.addPdf(model.inputs[0], 0)
-    grid.addPdf(model.inputs[1], 1)
-    made = Morph("f", "f", [model.m], [model.x], grid, Morph.Linear)
-    assert made.getVal() == close(0.9570537268585)
-    model.m.setVal(1.6)
-    with pytest.raises(ValueError, match="no function at the corner"):
-        made.getVal()
+def test_a_corner_the_grid_has_no_function_for_is_the_last_one_found_there() -> None:
+    """ROOT 6.40.04's numbers: the same parameters give another value once they have been in
+    another cell, and a copy starts again from the first function."""
+    x, m, n = (RooRealVar(*one) for one in (("x", "x", 1, -5, 15), ("m", "m", 0.2, 0, 4),
+                                            ("n", "n", 0.3, 0, 4)))  # fmt: skip
+    shapes = ((1.0, 1.0), (2.0, 1.5), (4.0, 2.0), (7.0, 2.5))
+    grid = Morph.Grid2(RooUniformBinning(0, 2, 2), RooUniformBinning(0, 2, 2))
+    inputs = [RooGaussian(f"g{i}", "", x, *shape) for i, shape in enumerate(shapes)]
+    for i, one in enumerate(inputs):
+        grid.addPdf(one, i % 2, i // 2)
+    made = Morph("f", "f", [m, n], [x], grid, Morph.Linear)
+    made.setPdfMode(True)
+    over = RooArgSet(x)
+    for at, wanted in [
+        ((1.25, 0.5), 0.073995398194), ((0.5, 0.5), 0.0821647590234),
+        ((1.25, 0.5), 0.0431186137618), ((0.5, 1.75), 0.0114178263982),
+        ((1.5, 1.5), 0.00896397871917), ((3.0, 3.0), 0.00896397871917),
+        ((0.2, 0.3), 0.194959420419), ((3.0, 3.0), 0.000368778681301),
+    ]:  # fmt: skip
+        m.setVal(at[0])
+        n.setVal(at[1])
+        assert [made.getVal(over), made.getVal(over)] == [pytest.approx(wanted, rel=1e-9)] * 2
+    m.setVal(1.25)
+    n.setVal(0.5)
+    assert made.clone("g").getVal(over) == pytest.approx(0.073995398194, rel=1e-9)
 
 
 def said(capsys: Any) -> list[str]:
@@ -347,8 +363,11 @@ def test_a_likelihood_makes_the_moved_functions_before_it_says_anything(
     capsys.readouterr()
     density.createNLL(data)
     lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("[#")]
-    assert len(lines) == 12
-    assert "fixing normalization set" in lines[9]
+    # RooFit names its CPU library only once in a process, whichever test asks first
+    after = [line for line in lines[9:] if "CPU library" not in line]
+    assert len(after) == 2
+    assert "fixing normalization set" in after[0]
+    assert "Creation of NLL object took" in after[1]
 
 
 def test_the_moments_of_two_observables_name_the_set_they_are_over(
