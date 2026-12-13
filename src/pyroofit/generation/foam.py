@@ -38,6 +38,7 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from pyroofit._random import TRandom3
 
@@ -214,7 +215,7 @@ class Foam:
         int_true = sums[0] / (nev_mc + 0.000001)
         content = _edge_histogram(alpha, wt, self.n_bin)
         if self.opt_drive == 1:
-            sumw2 = _edge_histogram(alpha, wt * wt, self.n_bin)
+            sumw2 = _edge_squares(alpha, wt, self.n_bin)
             cell.best, cell.xdiv = _varedu(sums, nev_mc, content, sumw2)
             int_prim = math.sqrt(sums[1] / nev_mc)
             int_driv = int_prim - int_true
@@ -242,7 +243,7 @@ class Foam:
         threshold = self.n_bin * self.ev_per_bin
         first = min(self.n_sampl, max(threshold - 1, 1))
         alpha, wt = self._weights(cell, first)
-        sums = [float(np.cumsum(wt)[-1]), float(np.cumsum(wt * wt)[-1])]
+        sums = [float(np.cumsum(wt)[-1]), _squares_added(wt, 0.0)]
         alphas, wts = [alpha], [wt]
         for _ in range(first, self.n_sampl):
             if _nev_eff(sums) >= threshold:
@@ -250,7 +251,7 @@ class Foam:
             alpha, wt = self._weights(cell, 1)
             one = float(wt[0])
             sums[0] += one
-            sums[1] += one * one
+            sums[1] = fmuladd(one, one, sums[1])
             alphas.append(alpha)
             wts.append(wt)
         self.n_calls += sum(len(w) for w in wts)
@@ -334,6 +335,24 @@ def _check_options(dim: int, n_sampl: int, n_bin: int, opt_drive: int) -> None:
 def _nev_eff(sums: list[float]) -> float:
     """The effective number of events of an exploration so far, ``(sum w)**2 / sum w**2``."""
     return 0.0 if sums[1] == 0.0 else sums[0] * sums[0] / sums[1]
+
+
+def _squares_added(weights: Any, total: float) -> float:
+    """``sum += w*w`` for each weight in turn: one rounding a step where ROOT's compiler fuses."""
+    for w in weights.tolist():
+        total = fmuladd(w, w, total)
+    return total
+
+
+def _edge_squares(alpha: Any, weights: Any, n_bin: int) -> Any:
+    """``fHistEdg``'s ``fSumw2``: the squares of the weights, added as ``Fill`` adds them."""
+    rows = []
+    for along in (n_bin * alpha).astype(np.int64).T.tolist():
+        row = [0.0] * n_bin
+        for at, w in zip(along, weights.tolist(), strict=True):
+            row[at] = fmuladd(w, w, row[at])
+        rows.append(row)
+    return np.array(rows)
 
 
 def _edge_histogram(alpha: Any, weights: Any, n_bin: int) -> Any:
