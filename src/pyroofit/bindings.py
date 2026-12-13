@@ -6,6 +6,10 @@ A function of one to four numbers becomes a ``RooCFunctionNBinding`` - a
 their values, point by point; a ``TF1`` (``TF2``, ``TF3``) becomes a
 ``RooTFnBinding`` of its observables and, if given, its parameters. RooFit
 integrates and generates them as any node with no closed forms, numerically.
+
+A function a Python script defines is called otherwise, as PyROOT calls it: with an array for
+each of any number of variables - of one element, where a variable is the same for every event
+- and answering the array of its values, which is how a trained network is made a likelihood.
 """
 
 from __future__ import annotations
@@ -55,6 +59,48 @@ def _registered(func: Any) -> tuple[str, tuple[str, ...]] | None:
     if not _from_macro():
         return None
     return cast(tuple[str, tuple[str, ...]] | None, require("roofit.binding_name")(func))
+
+
+#: The packages whose functions stand for ROOT's own, for what cling compiled, or - of numbers,
+#: not arrays - for C's library: ``math.erf``.
+COMPILED = frozenset({"__cint__", "math", "pymaths", "pyroofit", "xrdroot"})
+
+
+def _of_python(func: Any) -> bool:
+    """Whether ``func`` is a Python script's own function, which is given arrays of numbers."""
+    module = getattr(func, "__module__", None) or ""
+    return not _from_macro() and module.split(".")[0] not in COMPILED
+
+
+def _column(values: Any, shape: tuple[int, ...]) -> Any:
+    """A variable's values in a row: an array of one, where it has only the one."""
+    return values.reshape(1) if values.ndim == 0 else np.ravel(np.broadcast_to(values, shape))
+
+
+class RooPyBindFunction(RooAbsReal):
+    """``RooFit::Detail::RooPyBind<RooAbsReal>``: a Python function of arrays, its variables a
+    list. ``bindPdf`` has no such class: ROOT's wants a function of numbers from Python too."""
+
+    def __init__(self, name: Any, func: Any, variables: list[Any]) -> None:
+        super().__init__(name, "")
+        self.func = func
+        self.variables = self._list_proxy("!varlist", as_list(variables))
+
+    def varlist(self) -> Any:
+        """``varlist()``: the variables, in the order the function takes them."""
+        return self.variables
+
+    def compute(self, ctx: Context) -> Any:
+        given = [np.asarray(one.compute(ctx), dtype=np.float64) for one in self.variables]
+        shape = np.broadcast_shapes(*(one.shape for one in given))
+        if shape == ():
+            return float(self.func(*(one.reshape(1) for one in given))[0])
+        found = np.empty(int(np.prod(shape)))
+        found[:] = self.func(*(_column(one, shape) for one in given))
+        return found.reshape(shape)
+
+    def ClassName(self) -> str:
+        return "RooFit::Detail::RooPyBind<RooAbsReal>"
 
 
 class _CFunction:
@@ -162,6 +208,8 @@ def bind_function(*args: Any) -> Any:
     if _is_tf(args[0]):
         return RooTFnBinding(args[0].GetName(), args[0].GetTitle(), *args)
     name, func, *variables = args
+    if _of_python(func):
+        return RooPyBindFunction(name, func, variables)
     return RooCFunctionBinding(name, name, func, variables)
 
 
