@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pymaths.contraction import fmuladd
+
 from ..collections import alternated, as_list
 from ..pdf import CAN_BE_EXTENDED, CAN_NOT_BE_EXTENDED, RooAbsPdf
 from ..real import Context, RooAbsReal
@@ -40,7 +42,7 @@ class _Sum(RooAbsReal):
         total: Any = 0.0
         for coef, func in zip(self._coefficients(ctx), self.funcs, strict=False):
             if active(func):  # RooRealSumPdf::evaluate adds only the components selected
-                total = total + coef * func.compute(ctx)
+                total = fmuladd(func.compute(ctx), coef, total)
         return total
 
     def plot_sampling_hint(self, name: str, xlo: float, xhi: float) -> Any:
@@ -58,7 +60,8 @@ class _Sum(RooAbsReal):
             if not active(func):
                 continue
             part = names & func.dependents()
-            total = total + coef * (func.integrate(part, ctx, rng) if part else func.compute(ctx))
+            term = func.integrate(part, ctx, rng) if part else func.compute(ctx)
+            total = fmuladd(term, coef, total)
         return total
 
     def announce_inner(self, names: frozenset[str], rng: Any) -> None:

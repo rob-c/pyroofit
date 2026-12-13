@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from .. import kernels
+from .. import batchforms, kernels
 from ..messages import INFO, WARNING, log
 from ..pdf import RooAbsPdf, check_range
 from ..printing import g
@@ -27,9 +27,6 @@ from ..real import Context
 from .basic import ref
 
 __all__ = ["RooChiSquarePdf", "RooNonCentralChiSquare"]
-
-#: ``ln 2``, as the kernel spells it.
-LN2 = 0.693147180559945309417232121458
 
 
 def _each(function: Any, *columns: Any) -> Any:
@@ -63,9 +60,7 @@ class RooChiSquarePdf(RooAbsPdf):
         x, ndof = self.x.compute(ctx), self.ndof.compute(ctx)
         if not kernels.active():
             return _each(_central, x, ndof)
-        ndof = float(np.asarray(ndof).reshape(-1)[0])
-        arg = (ndof - 2) * kernels.fast_log(x) - np.asarray(x, dtype=np.float64) - ndof * LN2
-        return (1.0 / math.gamma(ndof / 2.0)) * kernels.fast_exp(0.5 * arg)
+        return batchforms.chi_square(x, float(np.asarray(ndof).reshape(-1)[0]))
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         if rng or self.x.GetName() not in names or not self.x.isFundamental():

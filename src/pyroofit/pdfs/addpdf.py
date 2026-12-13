@@ -24,13 +24,15 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
+from .. import kernels
 from ..collections import RooArgList, RooArgSet, alternated, as_list
 from ..messages import ERROR, WARNING, log
 from ..pdf import CAN_NOT_BE_EXTENDED, MUST_BE_EXTENDED, RooAbsPdf
 from ..printing import g
 from ..real import Context, RooAbsReal
-from ..selection import active, reference
+from ..selection import active, reference, selecting
 from ..variables import real_constant
 
 
@@ -194,7 +196,7 @@ class RooAddPdf(RooAbsPdf):
         total: Any = 0.0
         for index, (coef, pdf) in enumerate(zip(coefs, self.pdfs, strict=False)):
             if active(pdf):
-                total = total + coef * pdf.value(ctx, nset, rng) / self._uniform(index, nset)
+                total = _added(total, coef, pdf.value(ctx, nset, rng), self._uniform(index, nset))
         return total
 
     def _ranged(self, ctx: Context, nset: frozenset[str], rng: Any) -> list[Any]:
@@ -218,21 +220,25 @@ class RooAddPdf(RooAbsPdf):
     def _shares(self, ctx: Context, nset: Any, rng: Any) -> list[Any]:
         """Each component's share of the range ``rng``, as RooFit's projection rounds it.
 
-        RooFit divides the integral over ``rng`` - normalised there, so one -
-        by the full integral normalised over ``rng``: one over ``I / I(rng)``,
-        not ``I(rng) / I``, which is the same fraction a bit away. The two are
-        each component's own integrals, ``rng`` taken part by part if it is
-        several ranges: a product of densities over two boxes in ``x`` and
+        RooFit divides the integral over ``rng`` - normalised there, so one, or for a
+        sum what its fractions come to (:meth:`whole`) - by the full integral normalised
+        over ``rng``: one over ``I / I(rng)``, not ``I(rng) / I``, which is the same
+        fraction a bit away. The two are each component's own integrals, ``rng`` taken part
+        by part if it is several ranges: a product of densities over two boxes in ``x`` and
         ``y`` is no product of its factors' integrals over the union. A sum among the
         components has its own fractions of normalised densities, so it is asked for that
-        ratio whole.
+        ratio whole - of all its components, whichever of them a plot has selected.
         """
-        names = frozenset(nset)
         shares = []
-        for pdf in self.pdfs:
-            mine = names & pdf.dependents()
-            shares.append(1.0 / pdf.fraction(mine, ctx, mine, None, rng) if mine else 1.0)
+        with selecting(None):
+            for pdf in self.pdfs:
+                mine = frozenset(nset) & pdf.dependents()
+                full = pdf.fraction(mine, ctx, mine, None, rng) if mine else 1.0
+                shares.append(pdf.whole(mine, ctx, rng) / full if mine else 1.0)
         return shares
+
+    def shares_out(self) -> bool:
+        return True
 
     def compute(self, ctx: Context) -> Any:
         return self.value(ctx, None)
@@ -270,7 +276,7 @@ class RooAddPdf(RooAbsPdf):
         for index, (coef, pdf) in enumerate(zip(coefs, self.pdfs, strict=False)):
             if active(pdf):
                 part = pdf.fraction(names, ctx, nset, rng, norm_rng)
-                total = total + coef * part / self._uniform(index, nset - names)
+                total = total + part * coef / self._uniform(index, nset - names)
         return total
 
     def normalized_name(self, observables: Any, rng: Any = None) -> str:
@@ -286,22 +292,28 @@ class RooAddPdf(RooAbsPdf):
         """The total yield - of the events inside the fit range ``rng`` if one is given.
 
         Each component's yield - its coefficient, or what it expects over
-        everything - is scaled by its share of ``rng`` (:meth:`_shares`), as
-        RooFit's ``expectedEvents`` projects it.
+        everything - is scaled by its share of ``rng``: :meth:`_shares`, as RooFit's
+        ``expectedEvents`` projects it, or in a likelihood one over the full integral
+        normalised over ``rng``, as the sum ``createExpectedEventsFunc`` makes has it.
         """
         if self._all_extendable:
             yields = [pdf.expected(nset, None, fit) for pdf in self.pdfs]
         else:
             yields = [float(c.getVal()) for c in self.coefs]
-        if rng and nset:
-            yields = [
-                float(share) * y
-                for share, y in zip(self._shares({}, nset, rng), yields, strict=False)
-            ]
+        if not rng or not nset:
+            return _in_turn(yields)
+        names = frozenset(nset)
+        shares = self._reciprocals(names, rng) if fit else self._shares({}, names, rng)
         total = 0.0
-        for one in yields:
-            total += one
+        for share, one in zip(shares, yields, strict=False):
+            total = float(fmuladd(float(share), one, total))
         return total
+
+    def _reciprocals(self, names: frozenset[str], rng: Any) -> list[Any]:
+        """One over each component's full integral, normalised over ``rng``."""
+        mine = [names & pdf.dependents() for pdf in self.pdfs]
+        return [1.0 / pdf.fraction(each, {}, each, None, rng) if each else 1.0
+                for pdf, each in zip(self.pdfs, mine, strict=True)]  # fmt: skip
 
     def gen_context(self, names: frozenset[str]) -> Any:
         from ..generation.contexts import SumContext
@@ -369,6 +381,25 @@ class RooAddPdf(RooAbsPdf):
 
     def state_word(self) -> str:
         return "Clean"
+
+
+def _in_turn(values: list[float]) -> float:
+    """The sum, one after another: Python's own compensates from 3.12, and C++'s does not."""
+    total = 0.0
+    for one in values:
+        total += one
+    return total
+
+
+def _added(total: Any, coef: Any, value: Any, uniform: float) -> Any:
+    """``total`` and one more component: its value, its coefficient and its uniform rest.
+
+    A likelihood's kernel (``computeAddPdf``) has the coefficient divided beforehand and adds
+    the product, which a compiler that fuses rounds once; ``evaluate()`` divides last.
+    """
+    if kernels.active():
+        return fmuladd(coef / uniform, value, total)
+    return total + value * coef / uniform
 
 
 def _extent(var: Any) -> float:

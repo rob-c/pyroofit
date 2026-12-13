@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 
+from . import batchforms, kernels
 from . import mathsfuncs as mf
 from .collections import as_list
 from .formula import RooFormula
@@ -87,7 +88,8 @@ class RooPolyVar(RooAbsReal):
         coefs = [c.compute(ctx) for c in self.coefs]
         if not coefs:
             return 0.0
-        return mf.polynomial(coefs, self._lowest, self.x.compute(ctx), False)
+        formula = batchforms.polynomial if kernels.active() else mf.polynomial
+        return formula(coefs, self._lowest, self.x.compute(ctx), False)
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return frozenset([self.x.GetName()]) & names

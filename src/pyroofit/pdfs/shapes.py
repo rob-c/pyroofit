@@ -12,11 +12,12 @@ from functools import lru_cache
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from pyroofit._random import libm
 from pyroofit._special import landau_cdf, landau_pdf
 
-from .. import kernels
+from .. import batchforms, kernels
 from .. import mathsfuncs as mf
 from ..messages import ERROR, log
 from ..pdf import RooAbsPdf, check_range
@@ -72,11 +73,13 @@ class RooArgusBG(_Shape):
 
     def compute(self, ctx: Context) -> Any:
         m, m0, c, p = (self.v(k, ctx) for k in self.inputs)
+        if kernels.active():
+            return batchforms.argus(m, m0, c, p)
         t = m / m0
-        u = 1 - t * t
+        u = fmuladd(-t, t, 1.0)
         with np.errstate(all="ignore"):
-            found = m * libm.exp(c * u + p * libm.log(u))
-        return np.where(m >= m0, 0.0, found)
+            found = m * libm.power(u, p) * libm.exp(c * u)
+        return np.where(t >= 1, 0.0, found)
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return (
@@ -127,12 +130,8 @@ class RooCBShape(_Shape):
         check_range(self, [self.n], 0.0)
 
     def compute(self, ctx: Context) -> Any:
-        m, m0, s, a, n = (self.v(k, ctx) for k in self.inputs)
-        t = (m - m0) / s
-        core = (a > 0) & (t >= -a) | (a < 0) & (-t >= a)
-        with np.errstate(all="ignore"):
-            tail = n * libm.log(n / (n - a * a - a * t)) - 0.5 * a * a
-        return libm.exp(np.where(core, -0.5 * t * t, tail))
+        formula = batchforms.cb_shape if kernels.active() else mf.cb_shape
+        return formula(*(self.v(k, ctx) for k in self.inputs))
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return self.over("m", names)
@@ -149,9 +148,10 @@ class RooBifurGauss(_Shape):
 
     def compute(self, ctx: Context) -> Any:
         x, mean, left, right = (self.v(k, ctx) for k in self.inputs)
-        arg = x - mean
-        arg = np.where(arg < 0, arg / left, arg / right)
-        return libm.exp(-0.5 * arg * arg)
+        if kernels.active():
+            return batchforms.bifur_gauss(x, mean, left, right)
+        arg, width = x - mean, np.where(x < mean, left, right)
+        return libm.exp(-0.5 * arg * arg / (width * width))
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return self.over("x", names)
@@ -169,7 +169,7 @@ class RooBreitWigner(_Shape):
     def compute(self, ctx: Context) -> Any:
         x, mean, width = (self.v(k, ctx) for k in self.inputs)
         arg = x - mean
-        return 1 / (arg * arg + 0.25 * width * width)
+        return 1 / fmuladd(arg, arg, 0.25 * width * width)
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return self.over("x", names)
@@ -193,6 +193,8 @@ class RooLandau(_Shape):
 
     def compute(self, ctx: Context) -> Any:
         x, mean, sigma = (self.v(k, ctx) for k in self.inputs)
+        if kernels.active():
+            return batchforms.landau(x, mean, sigma)
         return np.where(np.asarray(sigma) <= 0, 0.0, landau_pdf((x - mean) / sigma))
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
@@ -243,14 +245,15 @@ class RooLognormal(_Shape):
         return self._standard
 
     def compute(self, ctx: Context) -> Any:
+        """``computeLognormal`` in a likelihood, ``lognormal_pdf`` of the logarithms elsewhere."""
         x, m0, k = (self.v(key, ctx) for key in self.inputs)
-        if self._standard:
-            lnk = np.abs(k)
-            arg = (libm.log(x) - m0) / lnk
-        else:
-            lnk = np.abs(libm.log(k))
-            arg = libm.log(x / m0) / lnk
-        return libm.exp(-0.5 * arg * arg) / (x * lnk * 2.506628274631000502415765284811)
+        if kernels.active():
+            return batchforms.lognormal(x, m0, k, self._standard)
+        width = np.abs(k if self._standard else libm.log(k))
+        with np.errstate(all="ignore"):
+            arg = (libm.log(x) - (m0 if self._standard else libm.log(m0))) / width
+            found = 1.0 / (x * width * math.sqrt(2 * math.pi)) * libm.exp(-(arg * arg) / 2)
+        return np.where(np.asarray(x) <= 0, 0.0, found)
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return self.over("x", names)
@@ -298,10 +301,9 @@ class RooPoisson(_Shape):
                 return np.asarray(single).reshape(np.broadcast_shapes(k.shape, np.shape(mean)))
         with np.errstate(all="ignore"):
             if kernels.active():
-                log_p = k * kernels.fast_log(mean) - mean - libm.lgamma(k + 1.0)
-                found = np.where(k == 0, 1 / kernels.fast_exp(mean), kernels.fast_exp(log_p))
+                found = batchforms.poisson(k, mean)
             else:
-                log_p = k * libm.log(mean) - _cephes_lgamma(k + 1.0) - mean
+                log_p = fmuladd(k, libm.log(mean), -_cephes_lgamma(k + 1.0)) - mean
                 found = np.where(k == 0, libm.exp(-np.asarray(mean)), libm.exp(log_p))
         found = np.where(k < 0, 0.0, found)
         return np.where(self._protect & (np.asarray(mean) < 0), 1e-3, found)
@@ -367,7 +369,7 @@ def _poisson_single(count: float, mean: float) -> float | None:
     in plain floats, with array evaluation handling invalid points as before."""
     if not (count >= 0 and mean > 0 and math.isfinite(count) and math.isfinite(mean)):
         return None
-    exponent = count * kernels.fast_log(mean) - mean - _poisson_log_factorial(count)
+    exponent = fmuladd(count, kernels.fast_log(mean), -mean) - _poisson_log_factorial(count)
     if not math.isfinite(exponent):
         return None
     return float(1.0 / kernels.fast_exp(mean) if count == 0 else kernels.fast_exp(exponent))

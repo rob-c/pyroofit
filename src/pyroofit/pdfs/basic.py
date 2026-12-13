@@ -15,7 +15,7 @@ import numpy as np
 
 from pyroofit._random import libm
 
-from .. import kernels
+from .. import batchforms, kernels
 from .. import mathsfuncs as mf
 from ..pdf import RooAbsPdf, check_range
 from ..real import Context
@@ -133,7 +133,8 @@ class RooPolynomial(RooAbsPdf):
         coefs = [c.compute(ctx) for c in self.coefs]
         if not coefs:
             return 1.0 if self._lowest else 0.0
-        return mf.polynomial(coefs, self._lowest, self.x.compute(ctx), True)
+        formula = batchforms.polynomial if kernels.active() else mf.polynomial
+        return formula(coefs, self._lowest, self.x.compute(ctx), True)
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         return frozenset([self.x.GetName()]) & names
