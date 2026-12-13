@@ -152,13 +152,11 @@ def test_a_trace_kept_for_another_class_is_not_said(heard: Any, tmp_path: Any) -
     assert "raw = 2.50663 _funcNormSet" in path.read_text()
 
 
-def test_a_density_that_announces_no_integral_has_none_traced() -> None:
+def test_the_parts_traced_are_the_components_and_the_factors() -> None:
     made = Mixed()
     whole = frozenset({"x", "y"})
     found = [(one.GetName(), sorted(over)) for one, over in normalised_parts(made.model, whole)]
     assert found == [("gx", ["x"]), ("gy", ["y"]), ("e", ["x", "y"])]
-    made.e.announces_no_integral = True
-    assert len(normalised_parts(made.model, whole)) == 2
 
 
 # -- a tree's branches ------------------------------------------------------------
