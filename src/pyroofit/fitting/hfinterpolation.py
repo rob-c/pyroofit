@@ -7,7 +7,7 @@ import types
 from collections.abc import Callable
 from typing import Any, cast
 
-from ..pdfs.histfactory import TINY, _even, _halves, _odd, _terms_one
+from ..pdfs.histfactory import TINY, _even, _halves, _odd, _terms_one, sixth_degree
 from ..variables import RooConstVar, RooRealVar
 
 
@@ -35,9 +35,7 @@ class Variation:
             return total * (math.pow(self.high, x) - 1.0)
         if x <= -self.boundary:
             return total * (math.pow(self.low, -x) - 1.0)
-        a, b, c, d, e, f = self.coefficients
-        polynomial = 1.0 + x * (a + x * (b + x * (c + x * (d + x * (e + x * f)))))
-        return float(total * (polynomial - 1.0))
+        return float(total * (sixth_degree(x, self.coefficients) - 1.0))
 
 
 class Interpolation:

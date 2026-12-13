@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from pyroofit._random import libm
 
@@ -39,30 +40,47 @@ def _halves(up: Any, down: Any) -> tuple[Any, Any]:
     return 0.5 * (up + down), 0.5 * (up - down)
 
 
+def _summed(first: tuple[Any, Any], *rest: tuple[Any, Any]) -> Any:
+    """``p0 q0 + p1 q1 + p2 q2`` as ROOT's compiler has it: the first fused with the second's
+    product, and what is left to each in turn."""
+    (a, b), *others = rest
+    total = fmuladd(*first, a * b)
+    for one in others:
+        total = fmuladd(*one, total)
+    return total
+
+
+def _raised(total: Any, *terms: tuple[Any, Any]) -> Any:
+    """``c + p0 q0 + p1 q1 + ...``, each product fused with the sum before it."""
+    for one in terms:
+        total = fmuladd(*one, total)
+    return total
+
+
 def _odd(x0: float, a0: Any, s1: Any, a2: Any) -> tuple[Any, Any, Any]:
     """Code 5's polynomial, its odd coefficients."""
-    sq, tail = x0 * x0, x0 * x0 * a2
-    a = 1.0 / (8 * x0) * (15 * a0 - 7 * x0 * s1 + tail)
-    c = 1.0 / (4 * sq * x0) * (-5 * a0 + 5 * x0 * s1 - tail)
-    return a, c, _fifth(x0, a0, s1, tail)
-
-
-def _fifth(x0: float, a0: Any, s1: Any, tail: Any) -> Any:
     sq = x0 * x0
-    return 1.0 / (8 * sq * sq * x0) * (3 * a0 - 3 * x0 * s1 + tail)
+    a = 1.0 / (8 * x0) * _summed((15, a0), (-(7 * x0), s1), (x0 * x0, a2))
+    c = 1.0 / (4 * sq * x0) * _summed((-5, a0), (5 * x0, s1), (-(x0 * x0), a2))
+    return a, c, _fifth(x0, a0, s1, a2)
+
+
+def _fifth(x0: float, a0: Any, s1: Any, a2: Any) -> Any:
+    sq = x0 * x0
+    return 1.0 / (8 * sq * sq * x0) * _summed((3, a0), (-(3 * x0), s1), (sq, a2))
 
 
 def _even(x0: float, s0: Any, a1: Any, s2: Any) -> tuple[Any, Any, Any]:
     """Code 5's polynomial, its even coefficients."""
-    sq, tail = x0 * x0, x0 * x0 * s2
-    b = 1.0 / (8 * sq) * (-24 + 24 * s0 - 9 * x0 * a1 + tail)
-    d = 1.0 / (4 * sq * sq) * (12 - 12 * s0 + 7 * x0 * a1 - tail)
-    return b, d, _sixth(x0, s0, a1, tail)
-
-
-def _sixth(x0: float, s0: Any, a1: Any, tail: Any) -> Any:
     sq = x0 * x0
-    return 1.0 / (8 * sq * sq * sq) * (-8 + 8 * s0 - 5 * x0 * a1 + tail)
+    b = 1.0 / (8 * sq) * _raised(-24.0, (24, s0), (-(9 * x0), a1), (sq, s2))
+    d = 1.0 / (4 * sq * sq) * _raised(12.0, (-12, s0), (7 * x0, a1), (-sq, s2))
+    return b, d, _sixth(x0, s0, a1, s2)
+
+
+def _sixth(x0: float, s0: Any, a1: Any, s2: Any) -> Any:
+    sq = x0 * x0
+    return 1.0 / (8 * sq * sq * sq) * _raised(-8.0, (8, s0), (-(5 * x0), a1), (sq, s2))
 
 
 def _inside(x: Any, x0: float, terms: tuple[Any, ...]) -> Any:
@@ -74,7 +92,15 @@ def _inside(x: Any, x0: float, terms: tuple[Any, ...]) -> Any:
     s2, a2 = _halves(up_log2, down_log2)
     a, c, e = _odd(x0, a0, s1, a2)
     b, d, f = _even(x0, s0, a1, s2)
-    return 1.0 + x * (a + x * (b + x * (c + x * (d + x * (e + x * f)))))
+    return sixth_degree(x, (a, b, c, d, e, f))
+
+
+def sixth_degree(x: Any, coefficients: tuple[Any, ...]) -> Any:
+    """Code 5's polynomial by Horner's rule, from its coefficients beyond the one."""
+    total = coefficients[-1]
+    for coefficient in (*coefficients[-2::-1], 1.0):
+        total = fmuladd(x, total, coefficient)
+    return total
 
 
 def _log_or_minus_inf(value: float) -> float:
@@ -141,7 +167,8 @@ def _code4(low: Any, high: Any, boundary: float, nominal: Any, x: Any, res: Any,
     t = x / boundary
     plus, minus = high - nominal, nominal - low
     half, a = 0.5 * (plus + minus), 0.0625 * (plus - minus)
-    inside = x * (half + t * a * (15 + t * t * (-10 + t * t * 3)))  # ROOT's order of products
+    bend = fmuladd(t * t, fmuladd(t * t, 3.0, -10.0), 15.0)
+    inside = x * fmuladd(t * a, bend, half)  # ROOT's order of products
     mod = np.where(x >= boundary, x * plus, np.where(x <= -boundary, x * minus, inside))
     return mod * res if code == 6 else mod
 
@@ -173,8 +200,9 @@ def _code2(low: Any, high: Any, nominal: Any, x: Any) -> Any:
     a, b = 0.5 * (high + low) - nominal, 0.5 * (high - low)
     return np.where(
         x > 1,
-        (2 * a + b) * (x - 1) + high - nominal,
-        np.where(x < -1, -(2 * a - b) * (x + 1) + low - nominal, a * x * x + b * x),
+        fmuladd(fmuladd(2.0, a, b), x - 1, high) - nominal,
+        np.where(x < -1, fmuladd(-fmuladd(2.0, a, -b), x + 1, low) - nominal,
+                 fmuladd(a * x, x, b * x)),
     )
 
 
