@@ -163,7 +163,8 @@ def landau(x: Any, mean: Any, sigma: Any) -> Any:
         low = -math.inf
         for high, case in _CASES:
             inside = (v >= low) & (v < high)
-            found[inside] = case(v[inside])
+            if inside.any():  # a fit's events are in two or three of them
+                found[inside] = case(v[inside])
             low = high
         found = np.where(width <= 0, 0.0, found.reshape(np.shape((x - mean) / width)))
     return found
