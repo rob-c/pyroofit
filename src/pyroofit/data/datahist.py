@@ -502,8 +502,10 @@ class RooDataHist(RooAbsData):
             else one.getBinning().widths()
             for one in self._vars
         ]
-        grid = list(itertools.product(*widths)) or [()]
-        return np.array([float(np.prod(point)) for point in grid])
+        volumes = np.ones(1)
+        for across in widths:  # the last variable's bins are the ones that run fastest
+            volumes = np.multiply.outer(volumes, across).reshape(-1)
+        return volumes
 
     def _bin_at(self, coords: Any) -> int:
         """The bin holding the point ``coords`` - a set of the variables - or -1 if none does."""

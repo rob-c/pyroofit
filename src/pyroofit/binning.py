@@ -16,12 +16,22 @@ sees the difference; and the sums are rounded as the machine's compiler rounds t
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
 from pymaths import contraction
 
 __all__ = ["RooAbsBinning", "RooBinning", "RooRangeBinning", "RooUniformBinning"]
+
+
+@lru_cache(maxsize=256)
+def _kept_edges(low: float, high: float, bins: int) -> np.ndarray[Any, Any]:
+    """:func:`_uniform_edges`, kept for the next time: a binned density asks for the same few
+    axes' at every one of its evaluations."""
+    edges = _uniform_edges(low, high, bins)
+    edges.flags.writeable = False
+    return edges
 
 
 def _uniform_edges(low: float, high: float, bins: int) -> np.ndarray[Any, Any]:
@@ -78,7 +88,7 @@ class RooAbsBinning:
     def array(self) -> np.ndarray[Any, Any]:
         """Every boundary, from the lowest to the highest."""
         if self._uniform:
-            return _uniform_edges(self._low, self._high, self._bins)
+            return _kept_edges(self._low, self._high, self._bins).copy()
         inside = sorted({self._low, self._high, *self._edges})
         return np.asarray(inside, dtype=np.float64)
 
@@ -259,7 +269,7 @@ class RooParamBinning(RooUniformBinning):
         )
 
     def array(self) -> np.ndarray[Any, Any]:
-        return _uniform_edges(float(self.lowBound()), float(self.highBound()), self._bins)
+        return _kept_edges(float(self.lowBound()), float(self.highBound()), self._bins).copy()
 
     def clone(self, name: Any = None) -> Any:
         return RooParamBinning(
