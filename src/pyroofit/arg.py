@@ -147,8 +147,7 @@ def _copy_constructing(init: Any) -> Any:
             init(self, *args, **kwargs)
             return
         self.__dict__.update(args[0].clone(args[1] if len(args) == 2 else None).__dict__)
-        self._serial = next(_SERIALS)
-        _LIVE[self._serial] = self
+        self._alive()
 
     return made
 
@@ -165,13 +164,17 @@ class RooAbsArg(RooPrintable, Written):
             cls.__init__ = _copy_constructing(cls.__dict__["__init__"])  # type: ignore[method-assign]
 
     def __init__(self, name: Any = "", title: Any = "") -> None:
-        self._serial = next(_SERIALS)  # the order objects are made in: a Python set's order
-        _LIVE[self._serial] = self
+        self._alive()
         self._name = str(name)
         self._title = str(title) if title is not None else ""
         self._proxies: list[Proxy] = []
         self._attributes: set[str] = set()
         self._strings: dict[str, str] = {}
+
+    def _alive(self) -> None:
+        """Number this node as the latest made, and keep where it can be found while it lives."""
+        self._serial = next(_SERIALS)
+        _LIVE[self._serial] = self
 
     # -- TObject ------------------------------------------------------------------
 
@@ -509,6 +512,7 @@ class RooAbsArg(RooPrintable, Written):
     def clone(self, newname: Any = None) -> Any:
         """A copy of this node sharing its inputs, as ``RooAbsArg::clone`` makes one."""
         made = copy.copy(self)
+        made._alive()  # a client of the inputs it shares, in its own right
         made._proxies = [Proxy(p.name, p.target, p.many, p.shape) for p in self._proxies]
         made._attributes = set(self._attributes)
         made._strings = dict(self._strings)
@@ -527,6 +531,7 @@ class RooAbsArg(RooPrintable, Written):
         memo[id(self)] = made  # before its inputs: a node may be reached again through them
         self._copied_links(made)
         made.__dict__.update(copy.deepcopy(self.__dict__, memo))
+        made._alive()
         made._copy_constructed()
         return made
 
