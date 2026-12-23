@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyroofit"
-version = "2.3.0"
+version = "2.3.1"
 description = "Pure-Python statistical modelling, composite PDFs, workspaces (HS3), RooStats hypothesis testing, and HistFactory template models"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-root = ["pyrootfile @ git+https://github.com/rob-c/pyrootfile@v2.6.0"]
+root = ["pyrootfile @ git+https://github.com/rob-c/pyrootfile@v2.6.1"]
 test = ["pytest>=7"]
 
 [project.urls]
