@@ -67,6 +67,13 @@ def _scalar_parameters(parameters: Any) -> bool:
                and _native_compute(p, names) for p in parameters)
 
 
+def metadata(node: Any) -> tuple[Any, ...]:
+    """What ``prepare`` reads of a shape, as a fingerprint: it changes when the
+    prepared form must be taken again, even when nothing else moved."""
+    return (node._nominal, node._boundary, tuple(node._low), tuple(node._high),
+            tuple(node._codes))
+
+
 def prepare(node: Any) -> Callable[[], float] | None:
     definition = (("pyroofit.pdfs.histfactory", "FlexibleInterpVar.compute"),)
     if not _native_compute(node, definition):

@@ -587,6 +587,9 @@ def _integrand(inner: Callable[[dict[str, Any]], Any], ctx: dict[str, Any], rest
     def at(points: np.ndarray[Any, Any]) -> Any:
         cc = dict(ctx)
         cc.update({name: points[:, i] for i, name in enumerate(rest)})
-        return np.broadcast_to(inner(cc), (len(points),))
+        found = inner(cc)
+        if np.shape(found) == (len(points),):
+            return found
+        return np.broadcast_to(found, (len(points),))
 
     return at

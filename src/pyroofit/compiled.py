@@ -92,10 +92,126 @@ def _compile(node: Node) -> Closure:
 
 
 class Compiled:
-    """An expression over named values, made once into closures."""
+    """An expression over named values, made once into closures.
+
+    For the values a RooFit formula always sees - every one a float, or a
+    float array - the same tree is also flattened once into one Python
+    expression, the same ufuncs with no dispatch between them: a sampler
+    asking for one point at a time pays the closures' overhead per point
+    otherwise. Any other value, a string or an integer column, takes the
+    guarded closures, whose coercions and checks are the semantics.
+    """
 
     def __init__(self, text: str, names: list[str]) -> None:
-        self._closure = _compile(parse(text, Names(names)))
+        tree = parse(text, Names(names))
+        self._closure = _compile(tree)
+        self._flat: Any = None
+        self._constants: list[Any] = []
+        self._functions: list[Any] = []
+        self._flat, self._constants, self._functions = _flatten(tree)
 
     def __call__(self, values: Values) -> Any:
+        if self._flat is not None and _all_floats(values):
+            return self._flat(values, self._constants, self._functions)
         return self._closure(values)
+
+
+def _all_floats(values: Values) -> bool:
+    """Whether every value is a double or a double array: the flattening's inputs."""
+    for one in values.values():
+        if isinstance(one, np.ndarray):
+            if one.dtype != _FLOAT64:
+                return False
+        elif not isinstance(one, (float, np.float64)):
+            return False
+    return True
+
+
+class _NotFlattened(Exception):
+    """This tree contains a node the flattened expression declines in favour of the closures."""
+
+
+def _flatten(node: Node) -> tuple[Any, list[Any], list[Any]]:
+    """The tree as one Python expression, with ``None`` where it cannot be one.
+
+    The emitted source names three lists the call supplies: ``C`` of boxed
+    number constants, ``F`` of the functions' own apply callables, and the
+    ``v`` of the values themselves. Arithmetic on doubles is the same ufunc
+    the guarded closures reach through their coercions; every other operator
+    keeps its dispatched callable, with only the closure frames gone.
+    """
+    parts = _Parts()
+
+    try:
+        source = _emit(node, parts)
+    except _NotFlattened:
+        return None, parts.constants, parts.functions
+    scope = {"B": ops.BINARY, "U": ops.UNARY, "W": np.where, "ops": ops, "np": np}
+    flat: Any = eval(f"lambda v, C, F: {source}", scope)
+    return flat, parts.constants, parts.functions
+
+
+class _Parts:
+    """The boxed constants and function callables the flattened expression indexes."""
+
+    def __init__(self) -> None:
+        self.constants: list[Any] = []
+        self.functions: list[Any] = []
+
+
+def _emit(at: Any, parts: _Parts) -> str:
+    make = _EMITTERS.get(type(at))
+    if make is None:
+        raise _NotFlattened
+    return make(at, parts)
+
+
+def _emit_number(at: Number, parts: _Parts) -> str:
+    parts.constants.append(np.float64(at.value))
+    return f"C[{len(parts.constants) - 1}]"
+
+
+def _emit_ref(at: Ref, parts: _Parts) -> str:
+    return f"v[{at.column!r}]"
+
+
+def _emit_binary(at: Binary, parts: _Parts) -> str:
+    left, right = _emit(at.left, parts), _emit(at.right, parts)
+    if at.op in "+-*/":
+        return f"({left} {at.op} {right})"
+    return f"B[{at.op!r}](np.asarray({left}), np.asarray({right}))"
+
+
+def _emit_unary(at: Unary, parts: _Parts) -> str:
+    operand = _emit(at.operand, parts)
+    if at.op in "+-":
+        return f"({at.op}{operand})"
+    return f"U[{at.op!r}](np.asarray({operand}))"
+
+
+def _emit_call(at: Call, parts: _Parts) -> str:
+    parts.functions.append(FUNCTIONS[at.name].apply)
+    index = len(parts.functions) - 1
+    given = ", ".join(_emit(one, parts) for one in at.args)
+    return f"F[{index}]({given})"
+
+
+def _emit_ternary(at: Ternary, parts: _Parts) -> str:
+    return (
+        f"W(ops.truth(np.asarray({_emit(at.condition, parts)})), "
+        f"{_emit(at.then, parts)}, {_emit(at.otherwise, parts)})"
+    )
+
+
+#: How each kind of node is emitted, as :data:`COMPILERS` compiles it.
+_EMITTERS: dict[type, Callable[[Any, _Parts], str]] = {
+    Number: _emit_number,
+    Ref: _emit_ref,
+    Binary: _emit_binary,
+    Unary: _emit_unary,
+    Call: _emit_call,
+    Ternary: _emit_ternary,
+}
+
+
+_FLOAT64 = np.dtype("float64")

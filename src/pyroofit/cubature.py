@@ -132,63 +132,83 @@ def max_evaluations(ndim: int) -> int:
     return {2: MAX_EVAL_2D, 3: MAX_EVAL_3D}.get(ndim, MAX_EVAL_ND)
 
 
-def _axis_points(ctr: list[float], width: list[float]) -> list[list[float]]:
-    """The four nodes on each axis, at lambda 2 then lambda 4, below the centre then above it."""
-    points = []
-    for j, (centre, half) in enumerate(zip(ctr, width, strict=False)):
-        far = XL4 * half
-        near = fmuladd(-XL2, half, centre), fmuladd(XL2, half, centre)
-        for coordinate in (*near, centre - far, centre + far):
-            point = list(ctr)
-            point[j] = coordinate
-            points.append(point)
-    return points
-
-
-def _pair_points(ctr: list[float], width: list[float]) -> list[list[float]]:
-    """The lambda-4 nodes in every coordinate plane, in the order ROOT's nested loops visit them."""
-    far = [XL4 * half for half in width]
-    points = []
-    n = len(ctr)
-    for j1 in range(n - 1):
-        for k in range(j1 + 1, n):
-            for first in (ctr[j1] - far[j1], ctr[j1] + far[j1]):
-                for second in (ctr[k] - far[k], ctr[k] + far[k]):
-                    point = list(ctr)
-                    point[j1], point[k] = first, second
-                    points.append(point)
-    return points
-
-
-def _corner_points(ctr: list[float], width: list[float]) -> list[list[float]]:
-    """The lambda-5 corners, walked as ROOT walks them: a binary counter over the signs.
-
-    The walk is simulated with ROOT's own test, that the flipped offset is
-    positive, so even a box of zero width is walked as ROOT walks it.
-    """
-    offsets = [-XL5 * half for half in width]
-    z = [centre + offset for centre, offset in zip(ctr, offsets, strict=False)]
-    points = [list(z)]
-    j = 0
-    while j < len(ctr):
-        offsets[j] = -offsets[j]
-        z[j] = ctr[j] + offsets[j]
-        if offsets[j] > 0:
-            points.append(list(z))
-            j = 0
-        else:
-            j += 1
-    return points
-
-
 def rule_points(ctr: list[float], width: list[float]) -> Any:
     """Every point the rule evaluates for one box, as an ``(npoints, ndim)`` array in ROOT's order.
 
     The centre comes first, then the axis nodes, the plane nodes and the
-    corners: ``2**n + 2n(n+1) + 1`` points in all.
+    corners: ``2**n + 2n(n+1) + 1`` points in all. Each coordinate is the
+    centre plus or minus a lambda times the half-width, so the whole matrix
+    is the centre and width arrays against the same offsets every box of the
+    dimension uses - and an untouched coordinate keeps the centre itself,
+    as the rows the offsets replace were copies of it. The two lambda-2 axis
+    nodes are fused as ROOT's compiler fuses them, keeping every element
+    identical bit for bit. A negative or zero half-width changes only how
+    many corners the gray-code walk reaches - ROOT's own test reads the
+    flipped offset's sign - so the offsets are kept per sign pattern.
     """
-    rows = [list(ctr), *_axis_points(ctr, width), *_pair_points(ctr, width)]
-    return np.array(rows + _corner_points(ctr, width), dtype=np.float64)
+    signs = tuple((one > 0) - (one < 0) for one in width)
+    off = _offsets(len(ctr), signs)
+    centre = np.asarray(ctr, dtype=np.float64)
+    half = np.asarray(width, dtype=np.float64)
+    placed = np.where(off != 0.0, centre + half * off, centre)
+    for j, (c, h) in enumerate(zip(ctr, width, strict=False)):
+        placed[1 + 4 * j, j] = fmuladd(-XL2, h, c)
+        placed[2 + 4 * j, j] = fmuladd(XL2, h, c)
+    return placed
+
+
+#: The rule's node offsets from a box's centre, in units of the half-width, by
+#: dimension and half-width sign pattern: every box of one shape evaluates the
+#: same nodes in the same order.
+_POINT_OFFSETS: dict[tuple[int, tuple[int, ...]], Any] = {}
+
+
+def _offsets(n: int, signs: tuple[int, ...]) -> Any:
+    """The ``(npoints, ndim)`` offset matrix, in the order ROOT's loops visit the nodes."""
+    key = (n, signs)
+    if key not in _POINT_OFFSETS:
+        _POINT_OFFSETS[key] = _build_offsets(n, signs)
+    return _POINT_OFFSETS[key]
+
+
+def _build_offsets(n: int, signs: tuple[int, ...]) -> Any:
+    """The centre row, then the axis, plane-pair and gray-code corner rows."""
+    rows = [np.zeros(n), *_axis_rows(n), *_pair_rows(n)]
+    state = [-1] * n
+    rows.append(np.asarray([XL5 * one for one in state]))
+    j = 0
+    while j < n:
+        state[j] = -state[j]
+        if state[j] * signs[j] > 0:
+            rows.append(np.asarray([XL5 * one for one in state]))
+            j = 0
+        else:
+            j += 1
+    return np.asarray(rows, dtype=np.float64)
+
+
+def _axis_rows(n: int) -> list[Any]:
+    """The four nodes on each axis, lambda 2 then lambda 4, below the centre then above it."""
+    rows = []
+    for j in range(n):
+        for value in (-XL2, XL2, -XL4, XL4):
+            row = np.zeros(n)
+            row[j] = value
+            rows.append(row)
+    return rows
+
+
+def _pair_rows(n: int) -> list[Any]:
+    """The lambda-4 nodes in every coordinate plane, in ROOT's nested loop order."""
+    rows = []
+    for j1 in range(n - 1):
+        for k in range(j1 + 1, n):
+            for first in (-XL4, XL4):
+                for second in (-XL4, XL4):
+                    row = np.zeros(n)
+                    row[j1], row[k] = first, second
+                    rows.append(row)
+    return rows
 
 
 def _running_sum(values: Any) -> float:

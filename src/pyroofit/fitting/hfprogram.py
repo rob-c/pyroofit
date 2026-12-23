@@ -38,6 +38,8 @@ class Program:
         self.memo: dict[tuple[int, int | None], int] = {}
         self.active: set[tuple[int, int | None]] = set()
         self.static: dict[int, Any] = {}
+        self.statically: dict[int, Any] = {}
+        self.prepared: dict[int, Any] = {}
 
     def reference(self, node: Any) -> str:
         self.refs.append(node)
@@ -130,6 +132,7 @@ class Program:
         if id(node) not in self.static:
             self.static[id(node)] = np.broadcast_to(node.compute(dict(self.columns)),
                                                     (self.count,)).copy()
+            self.statically[id(node)] = node
         value = float(self.static[id(node)][index])
         return repr(value), abs(value)
 
@@ -160,6 +163,7 @@ class Program:
                 raise NotCompiled
         prepared = hfinterpolation.prepare(node)
         if prepared is not None:
+            self.prepared[id(node)] = node
             return f"{self.reference(prepared)}()", 1e140
         return f"float({self.reference(node)}.compute({{}}))", 1e140
 
