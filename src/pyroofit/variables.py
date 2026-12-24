@@ -70,6 +70,12 @@ class RooAbsRealLValue(RooAbsReal):
     def __init__(self, name: Any = "", title: Any = "", unit: str = "") -> None:
         super().__init__(name, title, unit)
         self._val = 0.0
+        #: How many setter calls have reached this variable: RooFit's setters
+        #: dirty the value tree even when they leave it as it was -
+        #: ``RooRealVar::setVal`` raises ``setValueDirty()`` whatever it stores -
+        #: so a cached profile re-fits after a redundant assignment, as ROOT's
+        #: flags make it.
+        self._touched = 0
         self._binning: RooAbsBinning = RooUniformBinning(-INFINITY, INFINITY, 100)
         #: The named binnings and ranges, shared with every copy.
         self._shared: dict[str, RooAbsBinning] = SharedBinnings()
@@ -85,6 +91,14 @@ class RooAbsRealLValue(RooAbsReal):
 
     def getVal(self, nset: Any = None) -> float:
         return self._val
+
+    @property
+    def touched(self) -> int:
+        """How many setter calls have reached this variable: what RooFit's
+        value-dirty flag records, counted rather than flagged so a cached value
+        can tell one touch from the next.
+        """
+        return self._touched
 
     def _assign(self, value: Any) -> None:
         """``x = 3.0``, ``x = y``: C++'s ``operator=`` of a variable, which sets its value."""
@@ -118,6 +132,7 @@ class RooAbsRealLValue(RooAbsReal):
         a minimiser that has walked into an undefined region carries on, as
         ``rf606_nllerrorhandling`` shows.
         """
+        self._touched += 1
         low, high = self.getMin(), self.getMax()
         if math.isnan(value):
             self._val = float(value)
@@ -128,6 +143,7 @@ class RooAbsRealLValue(RooAbsReal):
         self._val = clipped
 
     def copy_value_from(self, other: Any) -> None:
+        self._touched += 1
         self._val = float(other.getVal())
 
     def bins(self) -> Any:
@@ -437,9 +453,11 @@ class RooRealVar(RooAbsRealLValue):
         return (high >= 0 and low <= 0) if allowZero else (high > 0 and low < 0)
 
     def setConstant(self, value: bool = True) -> None:
+        self._touched += 1
         self.setAttribute("Constant", bool(value))
 
     def copy_value_from(self, other: Any) -> None:
+        self._touched += 1
         self._val = float(other.getVal())
         if isinstance(other, RooRealVar):
             self._error = other._error

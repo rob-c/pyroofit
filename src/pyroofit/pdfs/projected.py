@@ -88,7 +88,16 @@ class RooProjectedPdf(RooAbsPdf):
     def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
         """The density integrated over the variables projected out, normalised over them and
         ``nset`` - each factor of a product its own way, a conditional one over its own."""
+        from .. import kernels
+
         whole = (frozenset(nset or ()) & self.intpdf.dependents()) | self.projected_out
+        if kernels.active():
+            # A likelihood's copy of a projection is a ratio of two integral nodes, and
+            # the batch evaluator has no kernel for either: it fills their batches with
+            # one evaluate() each, which reads the variables' own values, and the
+            # observables' columns never reach the quadrature. What the ratio is at the
+            # observables' own values is what every event of the batch sees.
+            ctx = {}
         return self.intpdf.fraction(self.projected_out, ctx, whole, None)
 
     def fraction(

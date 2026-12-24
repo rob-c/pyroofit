@@ -157,9 +157,12 @@ class RooProfileLL(RooAbsReal):
         return self._value()
 
     def _state(self) -> tuple[Any, ...]:
-        """What the value depends on: every parameter of the likelihood, and whether it is
-        free."""
-        return tuple((p.GetName(), p.getVal(), p.isConstant()) for p in self._nll.getParameters())
+        """What the value depends on: every parameter of the likelihood, whether it is
+        free, and how many times a setter has touched one - RooFit's setters dirty
+        the value tree even when they leave it as it was, so a fit re-runs after a
+        redundant assignment, as it does under RooFit's flags."""
+        return tuple((p.GetName(), p.getVal(), p.isConstant(), getattr(p, "touched", 0))
+                     for p in self._nll.getParameters())
 
     def _value(self) -> float:
         if self._cache is not None and self._cache[0] == self._state():

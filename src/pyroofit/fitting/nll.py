@@ -113,6 +113,7 @@ class RooNLLVar(RooAbsReal):
         self.nset = _normalised_over(pdf, data, conditional)
         #: Whether a channel is a binned likelihood, which counts its empty bins too.
         self.binned = _any_binned(pdf)
+        self._compiled_integrals()
         self._attach(data)
         self.offset = offset
         self._offset_value = 0.0
@@ -129,6 +130,31 @@ class RooNLLVar(RooAbsReal):
         self._weight_squared = False
         #: The sum's own name, once :meth:`wrap` has given the likelihood its wrapper's.
         self._sum_name: str | None = None
+
+    def _compiled_integrals(self) -> None:
+        """Register the integrals this likelihood's compilation freezes, as ROOT's clone does.
+
+        The likelihood RooFit sums is a clone whose density servers are compiled for the
+        data's observables; an integral with no normalisation set of its own, of a density
+        whose variables are all disjoint from those, is then a constant - the ratio of the
+        ranges' widths (:mod:`..normsets`) - and answers as one while this likelihood
+        evaluates.
+        """
+        from ..integral import RooRealIntegral
+        from ..normsets import register
+        from ..pdf import RooAbsPdf
+
+        leaves = {one.GetName(): one for one in self.pdf.leaves()}
+        nset_vars = {name: leaves[name] for name in self.nset if name in leaves}
+        for node in self.pdf._walk_value():
+            if not isinstance(node, RooRealIntegral) or node.nset is not None:
+                continue
+            integrand = node.func
+            if not isinstance(integrand, RooAbsPdf):
+                continue
+            if (node.integrated_names() | integrand.dependents()) & self.nset:
+                continue
+            register(node, self.nset, node.compiled_constant(nset_vars, self.rng))
 
     def wrap(self) -> None:
         """Be the ``RooEvaluatorWrapper`` ROOT's ``createNLL`` hands out round this sum: it is
@@ -199,8 +225,9 @@ class RooNLLVar(RooAbsReal):
     def evaluate_nll(self) -> float:
         """The likelihood at the parameters' values now, or a NaN carrying how bad it was."""
         from ..copies import within
+        from ..normsets import evaluating
 
-        with within(self._copies or {}):
+        with evaluating(self.nset), within(self._copies or {}):
             if not self._announced:  # the fit's copy makes its normalisation integral on first use
                 from ..integration import announce
 

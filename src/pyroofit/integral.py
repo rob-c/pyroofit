@@ -130,11 +130,43 @@ class RooRealIntegral(RooAbsReal):
         return [one for one in self._others if one.GetName() not in self.func.dependents()]
 
     def compute(self, ctx: Context) -> Any:
+        from . import kernels
+        from .normsets import degenerate
+
+        # A likelihood that compiled this integral answers its ratio of range widths, and
+        # says nothing while doing so: the compilation replaced the integrand, not the method.
+        found = degenerate(self)
+        if found is not None:
+            return found
+        if kernels.active():
+            # RooRealIntegral has no kernel of its own in RooFit's batch evaluator: the
+            # evaluator fills its whole batch with one evaluate(), which reads the
+            # variables' own values. The event columns never reach the quadrature, so
+            # the one value it reads is what every event of the batch sees.
+            ctx = {}
         if self._unsaid:
             self._unsaid = False
             self.announce_numeric()
         with configured(self.func, self._integration_config):
             return self._compute_integral(ctx)
+
+    def compiled_constant(self, nset_vars: dict[str, Any], nset_rng: Any) -> float:
+        """What this integral is once a likelihood normalised over ``nset_vars`` has compiled
+        its integrand for that set: the wrapper is, over the variables integrated here, the
+        constant reciprocal of its normalisation over those observables, so the integral is
+        the product of the ranges integrated over divided by the ranges normalised over
+        (:mod:`.normsets`)."""
+        found = 1.0
+        for one in self._factorised():
+            found = found * (one.getMax(self.rng) - one.getMin(self.rng))
+        leaves = {one.GetName(): one for one in self.func.leaves()}
+        for name in sorted(self.names & self.func.dependents()):
+            one = leaves[name]
+            found = found * (one.getMax(self.rng) - one.getMin(self.rng))
+        for name in sorted(nset_vars):
+            one = nset_vars[name]
+            found = found / (one.getMax(nset_rng) - one.getMin(nset_rng))
+        return found
 
     def _compute_integral(self, ctx: Context) -> Any:
         if self.nset:
