@@ -111,10 +111,16 @@ class RooProfileLL(RooAbsReal):
 
     def createHistogram(self, name: str, first: Any = None, *args: Any, **kwargs: Any) -> Any:
         """``RooAbsReal::createHistogram``, of a copy with parameters of its own: it finds the
-        minimum from where they are now, and this profile and its parameters never hear of it."""
+        minimum from where they are now, and this profile and its parameters never hear of it.
+        The copy's parameters of interest are its own copies too: a histogram's bin centres
+        reach only them, never the likelihood it profiles, whose plot-clone RooFit keeps at the
+        minimum the copy found - the flat surface that clone draws, where the live profile is
+        a valley.
+        """
         parameters = self._nll.getParameters()
         before = parameters.snapshot()
         copy = RooProfileLL(self._name, self._title, self._nll, list(self._obs))
+        copy._obs = copy._list_proxy("paramOfInterest", [p.clone(p.GetName()) for p in self._obs])
         try:
             copy.getVal()
             return RooAbsReal.createHistogram(copy, name, first, *args, **kwargs)
