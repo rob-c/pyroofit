@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from pyroofit.collections import RooArgList, RooArgSet
+from pyroofit.pdfs.basic import RooGaussian
 from pyroofit.pdfs.generic import RooGenericPdf
 from pyroofit.rng import generator
 from pyroofit.roostats.proposals import ProposalHelper
@@ -56,3 +57,20 @@ def test_a_projections_events_are_drawn_from_its_density_and_not_evenly() -> Non
     assert _drawn(plain, x) == pytest.approx(
         [0.991677283747, 0.945591372941, 0.295433609677, 0.928693823608], rel=1e-9
     )
+
+
+def test_a_set_that_holds_a_pdf_takes_back_only_the_values_it_saved() -> None:
+    """``RooAbsCollection::assign`` copies over every member, and a pdf holds no value.
+
+    ROOT's own tests hand it a set made of ``allVars`` of a workspace whose pdf is in it,
+    and a node that keeps no number copies nothing rather than failing to be asked.
+    """
+    x, mean, sigma = (RooRealVar(name, name, 1) for name in ("x", "mean", "sigma"))
+    pdf = RooGaussian("g", "", x, mean, sigma)
+    both = RooArgSet(x, mean, sigma, pdf)
+    saved = both.snapshot()
+    x.setVal(5.0)
+    mean.setVal(6.0)
+    both.assign(saved)
+    assert (x.getVal(), mean.getVal()) == (1.0, 1.0)
+    assert pdf.getVal() == pytest.approx(1.0)  # its own value, now that its inputs are back

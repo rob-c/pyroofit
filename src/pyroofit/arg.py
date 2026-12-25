@@ -536,6 +536,17 @@ class RooAbsArg(RooPrintable, Written):
     def isConstant(self) -> bool:
         return self.getAttribute("Constant")
 
+    # -- values -------------------------------------------------------------------
+
+    def copy_value_from(self, other: Any) -> None:
+        """Take ``other``'s value, as ``copyCache`` is run over a collection's members.
+
+        ``RooAbsCollection::assign`` (``RooAbsCollection.cxx:282-294``) runs ``copyCache``
+        over every member of a set, and a set holds nodes with no number of their own - a
+        pdf, an integral - as readily as variables. Those copy nothing, and the nodes that
+        do keep a value override this.
+        """
+
     # -- copies -------------------------------------------------------------------
 
     def clone(self, newname: Any = None) -> Any:
