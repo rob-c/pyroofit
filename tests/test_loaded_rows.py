@@ -93,3 +93,39 @@ def test_generated_variables_are_marked_as_copies_from_a_snapshot() -> None:
     pdf = RooGaussian("g", "g", x, RooRealVar("m", "m", 0.0), RooRealVar("s", "s", 1.0))
     assert pdf.generate([x], 3).get()[0].getAttribute("SnapShot_ExtRefClone")
     assert not RooDataSet("d", "d", [x]).get()[0].getAttribute("SnapShot_ExtRefClone")
+
+
+def test_a_bin_number_reads_its_weight_and_squared_weight_without_coordinates() -> None:
+    x = RooRealVar("x", "x", 0.0, 3.0)
+    x.setBins(3)
+    made = RooDataHist("dh", "dh", [x])
+    made.set(0, 10.0, 5.0)
+    made.set(1, 20.0, 15.0)
+    assert (made.weight(0), made.weight(1)) == (10.0, 20.0)
+    assert (made.weightSquared(0), made.weightSquared(1)) == (25.0, 225.0)
+    made.get(2)
+    assert made.weight() == 0.0
+
+
+def test_importing_binned_weights_keeps_each_bins_weight_square() -> None:
+    x = RooRealVar("x", "x", 0.0, 3.0)
+    x.setBins(3)
+    hist = RooDataHist("dh", "dh", [x])
+    hist.set(0, 10.0, 5.0)
+    hist.set(1, 20.0, 15.0)
+    made = RooDataSet("ds", "ds", [x], Import=hist)
+    made.get(1)
+    assert (made.weight(), made.weightSquared()) == (20.0, 225.0)
+
+
+def test_appending_preserves_imported_weight_squares() -> None:
+    x = RooRealVar("x", "x", 0.0, 3.0)
+    x.setBins(3)
+    hist = RooDataHist("dh", "dh", [x])
+    hist.set(0, 10.0, 5.0)
+    hist.set(1, 20.0, 15.0)
+    first = RooDataSet("first", "first", [x], Import=hist)
+    second = RooDataSet("second", "second", [x], Import=hist)
+    first.append(second)
+    first.get(4)
+    assert (first.weight(), first.weightSquared()) == (20.0, 225.0)

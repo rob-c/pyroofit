@@ -506,7 +506,13 @@ class RooDataHist(RooAbsData):
         return volumes
 
     def _bin_at(self, coords: Any) -> int:
-        """The bin holding the point ``coords`` - a set of the variables - or -1 if none does."""
+        """The bin holding the point ``coords`` - a set of the variables - or -1 if none does.
+
+        A plain integer is already a bin number: ROOT's ``weight(std::size_t i)`` indexes the
+        weight arrays directly rather than asking the variables for their coordinates.
+        """
+        if isinstance(coords, (int, np.integer)):
+            return int(coords)
         given = {one.GetName(): one for one in as_list(coords)}
         point = {one.GetName(): [given[one.GetName()].getVal()] for one in self._vars}
         return int(self._bin_of(point)[0])
@@ -516,6 +522,12 @@ class RooDataHist(RooAbsData):
             found = self._bin_at(args[0])
             return float(self._grid_weights()[found]) if found >= 0 else 0.0
         return super().weight()
+
+    def weightSquared(self, *args: Any) -> float:
+        if args:
+            found = self._bin_at(args[0])
+            return float(self.weights_squared()[found]) if found >= 0 else 0.0
+        return super().weightSquared()
 
     def weightError(self, etype: Any = 0) -> float:
         """The error of the bin loaded last: the mean of its Poisson interval's two, the root

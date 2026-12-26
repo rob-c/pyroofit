@@ -211,6 +211,8 @@ class RooDataSet(RooAbsData):
             self._weights = np.asarray(wsource, dtype=np.float64)[keep]
         elif isinstance(source, RooAbsData) and source.isWeighted():
             self._weights = source.weights()[keep]
+        if isinstance(source, RooAbsData) and source.isWeighted():
+            self._sumw2 = np.asarray(source.weights_squared(), dtype=np.float64)[keep]
 
     def _accommodated(self, columns: dict[str, Any], n: int) -> np.ndarray[Any, Any]:
         """``RooTreeDataStore::loadValues``: which events every variable can hold, and a word for
@@ -358,7 +360,9 @@ class RooDataSet(RooAbsData):
 
         return read(files, variables, options, common_path)
 
-    def add_columns(self, columns: dict[str, Any], weights: Any = None) -> None:
+    def add_columns(
+        self, columns: dict[str, Any], weights: Any = None, weight_squares: Any = None
+    ) -> None:
         """Many events at once, a column for each variable, and their weights if weights are
         kept."""
         before = self.numEntries()
@@ -369,7 +373,15 @@ class RooDataSet(RooAbsData):
         if self._weights is not None or weights is not None:
             added = self.numEntries() - before
             extra = np.ones(added) if weights is None else np.asarray(weights, dtype=np.float64)
+            old_squares = self._sumw2
             self._weights = np.concatenate([self.weights()[:before], extra])
+            if old_squares is not None or weight_squares is not None:
+                base = old_squares if old_squares is not None else self.weights()[:before] ** 2
+                squares = (
+                    np.ones(added) if weight_squares is None
+                    else np.asarray(weight_squares, dtype=np.float64)
+                )
+                self._sumw2 = np.concatenate([base[:before], squares])
         if self.numEntries() > before:  # the dataset's variables hold the last event added
             for one in self._vars:
                 one.load_value(float(self._columns[one.GetName()][-1]))
@@ -377,9 +389,15 @@ class RooDataSet(RooAbsData):
     def append(self, other: RooDataSet) -> None:
         errors = errorcolumns.taken(self._vars, other, slice(None))
         kept = errorcolumns.taken(self._vars, self, slice(None))
+        squares = (
+            other.weights_squared()
+            if other.isWeighted() and (self._sumw2 is not None or other._sumw2 is not None)
+            else None
+        )
         self.add_columns(
             {one.GetName(): other.column(one.GetName()) for one in self._vars},
             other.weights() if self.isWeighted() else None,
+            squares,
         )
         self._errors = {name: np.concatenate([rows, errors[name]]) for name, rows in kept.items()}
         for one in (other, self):

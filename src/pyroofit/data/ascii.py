@@ -16,6 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from ..categories import RooAbsCategory
 from ..collections import as_list
 from ..messages import INFO, log
 
@@ -55,11 +56,29 @@ def _blind_state(variables: list[Any]) -> Any:
 def _event(line: str, variables: list[Any]) -> list[float] | None:
     """One line's values, for the variables read from lines - ``None`` if one is out of range."""
     fields = line.split()
-    values = [float(field) for field in fields[: len(variables)]]
-    if len(values) < len(variables):
+    if len(fields) < len(variables):
         return None
-    if any(not one.inRange(value) for one, value in zip(variables, values, strict=True)):
-        return None
+    values: list[float] = []
+    for one, field in zip(variables, fields, strict=False):
+        if isinstance(one, RooAbsCategory):
+            if one.hasLabel(field):
+                values.append(float(one.lookupIndex(field)))
+                continue
+            try:
+                number = float(field)
+            except ValueError:
+                return None
+            if not one.can_hold(number):
+                return None
+            values.append(number)
+            continue
+        try:
+            number = float(field)
+        except ValueError:
+            return None
+        if not one.inRange(number):
+            return None
+        values.append(number)
     return values
 
 
@@ -73,7 +92,10 @@ def _read_lines(path: Path, data: Any, chosen: list[Any], read_from: list[Any], 
             ignored += 1
             continue
         for one, value in zip(read_from, values, strict=True):
-            one.setVal(value)
+            if isinstance(one, RooAbsCategory):
+                one.setIndex(int(value))
+            else:
+                one.setVal(value)
         blind.setIndex(0)
         data.add(chosen)
     return ignored
