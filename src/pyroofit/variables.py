@@ -101,8 +101,19 @@ class RooAbsRealLValue(RooAbsReal):
         return self._touched
 
     def _assign(self, value: Any) -> None:
-        """``x = 3.0``, ``x = y``: C++'s ``operator=`` of a variable, which sets its value."""
-        self.setVal(float(value.getVal()) if hasattr(value, "getVal") else float(value))
+        """``x = 3.0``, ``x = y``: C++'s ``operator=`` of a variable.
+
+        ``RooAbsRealLValue::operator=`` clips the value into the range with ``inRange`` and
+        then calls ``setVal``, so a value outside the range is clipped without a word - unlike
+        ``setVal``, which raises.
+        """
+        given = float(value.getVal()) if hasattr(value, "getVal") else float(value)
+        low, high = self.getMin(), self.getMax()
+        if not is_infinite(high) and given > high:
+            given = high
+        if not is_infinite(low) and given < low:
+            given = low
+        self.setVal(given)
 
     #: ``RooRealVar::enableSilentClipping``'s flag: whether a value outside the range is
     #: clipped without a word. ROOT's default is false - it warns, and raises for a value
