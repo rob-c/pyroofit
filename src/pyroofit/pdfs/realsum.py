@@ -61,8 +61,27 @@ class _Sum(RooAbsReal):
                 continue
             part = names & func.dependents()
             term = func.integrate(part, ctx, rng) if part else func.compute(ctx)
+            if part != names:
+                term = term * self._left_out(names - part, rng)
             total = fmuladd(term, coef, total)
         return total
+
+    def _left_out(self, names: frozenset[str], rng: Any) -> float:
+        """The volume of integration variables a term leaves out: a constant's integral over them.
+
+        ``RooRealSumPdf`` integrates each term over the requested variables with
+        ``func->createIntegral(analVars, rangeName)``. A term such as ``one`` in a polynomial
+        does not depend on the observable, and its integral is its value times that variable's
+        range width - not its value, which would shorten the polynomial's normalisation.
+        """
+        width = 1.0
+        for name in names:
+            var = self.variable(name)
+            if hasattr(var, "getMin"):
+                width *= float(var.getMax(rng) - var.getMin(rng))
+            else:
+                width *= float(len(var.states()))
+        return width
 
     def announce_inner(self, names: frozenset[str], rng: Any) -> None:
         """Each term's integral, made - and, where numerical, said - as the sum's is made: of
