@@ -9,6 +9,7 @@ by setting the copies to its values.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from typing import Any
 
@@ -21,6 +22,16 @@ from ..printing import RooPrintable, g, kArgs, kClassName, kName, kValue
 from . import errorcolumns
 
 __all__ = ["RooAbsData", "copies_of"]
+
+
+class _StoreView:
+    """The data store range RooFit macros use to look up the variables of a dataset."""
+
+    def __init__(self, data: Any) -> None:
+        self._data = data
+
+    def get(self) -> Any:
+        return self._data.get()
 
 
 def copies_of(variables: Iterable[Any]) -> RooArgSet:
@@ -164,6 +175,17 @@ class RooAbsData(RooPrintable, Written):
     def weightSquared(self) -> float:
         index = getattr(self, "_current", 0)
         return float(self.weights_squared()[index]) if self.numEntries() else 1.0
+
+    def weightError(self, etype: Any = 1) -> float:
+        """The stored error of the event loaded last: zero when no weight error was given."""
+        if self._sumw2 is None or not self.numEntries():
+            return 0.0
+        index = getattr(self, "_current", 0)
+        return math.sqrt(float(self._sumw2[index]))
+
+    def store(self) -> Any:
+        """``store()``: a view of the data store with the current row of variables."""
+        return _StoreView(self)
 
     def mask(self, cut: Any = None, rng: Any = None) -> np.ndarray[Any, Any]:
         """Which events pass the selection ``cut`` and lie in the range ``rng``."""

@@ -11,6 +11,7 @@ smaller one: fewer variables, fewer events.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -125,6 +126,12 @@ class RooDataSet(RooAbsData):
     def __init__(self, name: Any = "", title: Any = "", *args: Any, **kwargs: Any) -> None:
         variables, rest = _split(args)
         options = commands(rest, kwargs)
+        for attribute in ("StoreError", "StoreAsymError"):
+            for given in options.every(attribute):
+                for one in as_list(given.args):
+                    for each in as_list(one):
+                        if each is not None and hasattr(each, "setAttribute"):
+                            each.setAttribute(attribute)
         weight = _weight_name(options)
         index = options.get("Index")
         chosen = as_list(variables) + (
@@ -188,6 +195,13 @@ class RooDataSet(RooAbsData):
 
     def weightSquared(self) -> float:
         return self._loaded[1]
+
+    def weightError(self, etype: Any = 1) -> float:
+        """The stored error of the event loaded last: zero when no weight error was given."""
+        if self._sumw2 is None or not self.numEntries():
+            return 0.0
+        index = getattr(self, "_current", 0)
+        return math.sqrt(float(self._sumw2[index]))
 
     # -- filling ------------------------------------------------------------------
 
@@ -317,15 +331,64 @@ class RooDataSet(RooAbsData):
                 one._error, one._asym = found._error, found._asym
         errorcolumns.added(self)
         if self._weight_var is not None:
-            self._weights = np.append(self.weights()[: self.numEntries() - 1], float(weight))
+            before = self.weights()[: self.numEntries() - 1]
+            self._weights = np.append(before, float(weight))
+            square = float(weight) * float(weight)
+            if weightError != 0.0:
+                if self._weight_var.getAttribute("StoreError"):
+                    square = float(weightError) * float(weightError)
+                else:
+                    log(
+                        self,
+                        ERROR,
+                        "DataHandling",
+                        f"An event weight error was passed to the RooDataSet '{self._name}', but "
+                        f"the weight variable '{self._weight_var.GetName()}' does not store "
+                        "errors. Check `StoreError` in the RooDataSet constructor.",
+                    )
+            if self._sumw2 is not None or square != float(weight) * float(weight):
+                base = self._sumw2 if self._sumw2 is not None else before * before
+                self._sumw2 = np.append(base[: self.numEntries() - 1], square)
         elif weight != 1.0 or weightError != 0.0:
             log(
                 self,
-                4,
+                ERROR,
                 "InputArguments",
                 f"RooDataSet::add(dataset={self._name}) WARNING: You are "
                 "adding a weight but no weight variable exists. The weight will be ignored.",
             )
+
+    def split(self, indexCat: Any, createEmptyDataSets: bool = False) -> list[Any]:
+        """``split(indexCat, createEmptyDataSets)``: one dataset per state of the category."""
+        from ..categories import RooAbsCategory
+
+        if not isinstance(indexCat, RooAbsCategory):
+            raise TypeError("RooAbsData::split takes a category")
+        name = indexCat.GetName()
+        if self._vars.find(name) is None:
+            raise ValueError(f"RooAbsData::split: variable {name} is not in the dataset")
+        column = np.asarray(self.column(name), dtype=np.int64)
+        made: list[Any] = []
+        for label, state in indexCat.states().items():
+            keep = column == int(state)
+            if createEmptyDataSets or np.any(keep):
+                made.append(self._subset(keep, f"{self._name}_{label}"))
+        return made
+
+    def _subset(self, keep: Any, name: str) -> Any:
+        """A dataset of the events ``keep`` selects, under ``name``."""
+        made = type(self)(name, self._title, list(self._vars))
+        made._columns = {
+            one.GetName(): self.column(one.GetName())[keep] for one in made._vars
+        }
+        made._errors = errorcolumns.taken(made._vars, self, keep)
+        made._weights = None if self._weights is None else self._weights[keep]
+        made._sumw2 = None if self._sumw2 is None else self._sumw2[keep]
+        if self._weight_var is not None:
+            made._weight_var = self._weight_var.clone(self._weight_var.GetName())
+        made._store_name, made._store_title = self._store_name, self._store_title
+        made._leave_at_last()
+        return made
 
     def merge(self, *others: Any) -> bool:
         """``merge(d2, ...)``: the columns of other datasets of as many events added beside

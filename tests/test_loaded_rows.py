@@ -129,3 +129,53 @@ def test_appending_preserves_imported_weight_squares() -> None:
     first.append(second)
     first.get(4)
     assert (first.weight(), first.weightSquared()) == (20.0, 225.0)
+
+
+def test_a_weight_variable_marked_store_error_keeps_the_events_weight_error() -> None:
+    x, weight = RooRealVar("x", "x", 0.0, 10.0), RooRealVar("weight", "weight", 1.0)
+    made = RooDataSet("d", "d", [x, weight], WeightVar=weight, StoreError=weight)
+    x.setVal(3.0)
+    made.add([x], 2.0, 0.3)
+    made.get(0)
+    assert made.weightError() == pytest.approx(0.3)
+    assert made.weightError(2) == pytest.approx(0.3)
+    assert made.weightSquared() == pytest.approx(0.09)
+
+
+def test_a_weight_error_without_store_error_is_not_kept() -> None:
+    x, weight = RooRealVar("x", "x", 0.0, 10.0), RooRealVar("weight", "weight", 1.0)
+    made = RooDataSet("d", "d", [x, weight], WeightVar=weight)
+    made.add([x], 2.0, 0.3)
+    made.get(0)
+    assert made.weightError() == 0.0
+    assert made.weightSquared() == pytest.approx(4.0)
+
+
+def test_splitting_keeps_each_states_weight_errors_and_names() -> None:
+    from pyroofit.categories import RooCategory
+
+    x = RooRealVar("x", "x", 0.0, 10.0)
+    cat = RooCategory("cat", "cat", {"a": 0, "b": 1})
+    weight = RooRealVar("weight", "weight", 1.0)
+    made = RooDataSet("d", "d", [x, cat, weight], WeightVar=weight, StoreError=weight)
+    cat.setLabel("a")
+    made.add([x, cat], 2.0, 0.3)
+    parts = made.split(cat, True)
+    assert [one.GetName() for one in parts] == ["d_a", "d_b"]
+    assert parts[0].numEntries() == 1 and parts[1].numEntries() == 0
+    parts[0].get(0)
+    assert parts[0].weightError() == pytest.approx(0.3)
+    assert parts[0].weight() == pytest.approx(2.0)
+    assert parts[0].get()[0].getVal() == pytest.approx(5.0)
+
+
+def test_store_hands_back_the_variables_loaded_from_the_last_event() -> None:
+    x = RooRealVar("x", "x", 0.0, 10.0)
+    made = RooDataSet("d", "d", [x])
+    x.setVal(4.0)
+    made.add([x])
+    x.setVal(7.0)
+    made.add([x])
+    view = made.store()
+    made.get(0)
+    assert view.get()[0].getVal() == pytest.approx(4.0)
