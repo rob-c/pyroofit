@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 
 from pyroofit.categories import RooCategory
@@ -38,6 +39,12 @@ def x():
 @pytest.fixture
 def m():
     return RooRealVar("m", "m", 0.6, 0.1, 3)
+
+
+def test_a_lognormals_integral_takes_a_parameter_that_is_a_batch(x, m) -> None:
+    density = RooLognormal("l", "l", x, m, RooRealVar("k", "k", 0.4, 0.1, 0.9))
+    values = density.analytic(frozenset({"x"}), {"m": np.array([0.5, 0.6])}, None)
+    assert list(values) == pytest.approx([0.4994611444766298, 0.5777912254180604])
 
 
 def test_a_lognormal_of_the_standard_is_of_the_logarithms_mean_and_width(x, m):

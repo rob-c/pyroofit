@@ -219,6 +219,14 @@ class RooLandau(_Shape):
                 return {self.x.GetName(): value}
 
 
+def _log_or_neginf(value: Any) -> Any:
+    """``log(value)`` of a bound, or minus infinity where the bound reaches no positive number."""
+    values = np.asarray(value, dtype=np.float64)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        logs = np.log(values)
+    return np.where(values > 0, logs, -np.inf)
+
+
 class RooLognormal(_Shape):
     """The log-normal distribution of median ``m0`` and shape ``k`` - or, in the standard
     parametrisation, of their logarithms: the mean and width of the normal ``log(x)`` is."""
@@ -261,12 +269,15 @@ class RooLognormal(_Shape):
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
         m0, k = self.v("m0", ctx), self.v("k", ctx)
         high, low = self.x.getMax(rng), self.x.getMin(rng)
+        root2 = math.sqrt(2.0)
         if self._standard:
-            width = abs(k) * math.sqrt(2.0)
-            ends = [(math.log(one) if one > 0 else -math.inf) - m0 for one in (high, low)]
-            return 0.5 * (math.erf(ends[0] / width) - math.erf(ends[1] / width))
-        lnk = abs(math.log(k)) * math.sqrt(2.0)
-        return 0.5 * (math.erf(math.log(high / m0) / lnk) - math.erf(math.log(low / m0) / lnk))
+            width = np.abs(k) * root2
+            ends = [_log_or_neginf(one) - m0 for one in (high, low)]
+            return 0.5 * (mf.erf(ends[0] / width) - mf.erf(ends[1] / width))
+        lnk = np.abs(np.log(k)) * root2
+        return 0.5 * (
+            mf.erf(np.log(high / m0) / lnk) - mf.erf(np.log(low / m0) / lnk)
+        )
 
 
 class RooPoisson(_Shape):
