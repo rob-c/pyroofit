@@ -135,6 +135,9 @@ class RooAbsReal(RooAbsArg):
 
     def getVal(self, nset: Any = None) -> float:
         """The value now, normalised over the variables in ``nset`` if it is a density."""
+        if nset is None:
+            found = self.value({}, None)
+            return found if type(found) is float else value_of(found)
         return value_of(self.value({}, names_in(nset)))
 
     getValV = getVal

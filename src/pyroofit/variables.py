@@ -144,13 +144,18 @@ class RooAbsRealLValue(RooAbsReal):
         ``rf606_nllerrorhandling`` shows.
         """
         self._touched += 1
-        low, high = self.getMin(), self.getMax()
+        value = float(value)
+        low = self._binning.lowBound()
+        high = self._binning.highBound()
         if math.isnan(value):
-            self._val = float(value)
+            self._val = value
             return
-        clipped = min(max(float(value), low), high)
+        if low <= value <= high:
+            self._val = value
+            return
+        clipped = min(max(value, low), high)
         if clipped != value and not self.isSilentClippingEnabled():
-            _slightly_outside(self, float(value), clipped, low, high)
+            _slightly_outside(self, value, clipped, low, high)
         self._val = clipped
 
     def copy_value_from(self, other: Any) -> None:

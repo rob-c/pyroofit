@@ -15,6 +15,7 @@ __all__ = ["MODULES", "classes", "find"]
 #: Each module of the engine, and the names of ROOT's classes it defines.
 MODULES = {
     "arg": ["RooAbsArg", "RooRealProxy"],
+    "binding": ["RooRealBinding"],
     "binning": ["RooAbsBinning", "RooBinning", "RooRangeBinning", "RooUniformBinning"],
     "categories": [
         "RooAbsCategory",
@@ -111,6 +112,7 @@ MODULES = {
     "printing": ["RooPrintable"],
     "real": ["RooAbsReal"],
     "rng": ["RooRandom"],
+    "romberg": ["RooRombergIntegrator"],
     "simwstool": ["RooSimWSTool"],
     "variables": ["RooAbsRealLValue", "RooConstVar", "RooRealVar"],
     "workspace": ["RooWorkspace"],
