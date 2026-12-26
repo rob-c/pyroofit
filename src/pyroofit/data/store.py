@@ -54,6 +54,14 @@ class RooAbsData(RooPrintable, Written):
     def convertToTreeStore(self) -> None:
         """``convertToTreeStore``: the events kept in a tree - as columns here, still."""
 
+    def attachBuffers(self, extObs: Any) -> None:
+        """``attachBuffers``: point the observables at external buffers - a no-op here, because
+        there are no separate buffers: the event columns are the dataset's own arrays."""
+
+    def resetBuffers(self) -> None:
+        """``resetBuffers``: release the buffers a batch evaluation attached - a no-op here,
+        because a span over the dataset reads the own NumPy column and nothing cached."""
+
     def __init__(self, name: Any = "", title: Any = "", variables: Any = ()) -> None:
         self._name = str(name)
         self._title = str(title)
