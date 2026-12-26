@@ -140,6 +140,91 @@ class RooAbsReal(RooAbsArg):
             return found if type(found) is float else value_of(found)
         return value_of(self.value({}, names_in(nset)))
 
+    def getPropagatedError(self, fitResult: Any, normSet: Any = None) -> float:
+        """``getPropagatedError``: the fit's uncertainties propagated linearly to this value.
+
+        The fit result's floating parameters that this object depends on are shifted
+        one standard deviation either way, with the fit's correlation matrix scaling
+        the shifts as ``RooAbsReal::getPropagatedError`` does.
+        """
+        final = list(fitResult.floatParsFinal())
+        names = [one.GetName() for one in final]
+        if self.GetName() in names:
+            return float(final[names.index(self.GetName())].getError())
+        chosen = self._uncertain_parameters(fitResult, final, normSet)
+        if not chosen:
+            return 0.0
+        covariance = self._chosen_covariance(fitResult, chosen, len(final))
+        plus, minus = [], []
+        for index, (own, fitted) in enumerate(chosen):
+            plus.append(self._shifted_value(own, fitted, index, covariance, normSet, 1.0))
+            minus.append(self._shifted_value(own, fitted, index, covariance, normSet, -1.0))
+            own.setVal(float(fitted.getVal()))
+        self.getVal(normSet)
+        return self._propagated_total(plus, minus, covariance)
+
+    def _uncertain_parameters(
+        self, fitResult: Any, final: list[Any], normSet: Any
+    ) -> list[tuple[Any, Any]]:
+        """The fit parameters this object depends on, refusing mismatched values."""
+        own = {one.GetName(): one for one in self.getParameters(normSet)}
+        chosen: list[tuple[Any, Any]] = []
+        for fitted in final:
+            if fitted.getError() <= abs(fitted.getVal()) * float(np.finfo(float).eps):
+                continue
+            if fitted.GetName() not in own:
+                continue
+            mine = own[fitted.GetName()]
+            if abs(mine.getVal() - fitted.getVal()) > 0.01 * fitted.getError():
+                raise RuntimeError(
+                    "RooAbsReal::getPropagatedError(): the parameters of the RooAbsReal "
+                    "don't have the same values as in the fit result! The logic of "
+                    "getPropagatedError is broken in this case."
+                )
+            chosen.append((mine, fitted))
+        return chosen
+
+    def _chosen_covariance(
+        self, fitResult: Any, chosen: list[tuple[Any, Any]], total: int
+    ) -> np.ndarray[Any, Any]:
+        """The covariance of the chosen parameters, reduced over the others if needed."""
+        covariance = np.asarray(fitResult.covarianceMatrix().values, dtype=np.float64)
+        names = [one.GetName() for one in fitResult.floatParsFinal()]
+        if len(chosen) == total:
+            return covariance
+        keep = [names.index(fitted.GetName()) for _, fitted in chosen]
+        return np.linalg.inv(np.linalg.inv(covariance)[np.ix_(keep, keep)])
+
+    def _shifted_value(
+        self,
+        own: Any,
+        fitted: Any,
+        index: int,
+        covariance: np.ndarray[Any, Any],
+        normSet: Any,
+        sign: float,
+    ) -> float:
+        """Evaluate once with one parameter moved one sigma, clipped into its range."""
+        centre = float(own.getVal())
+        spread = float(np.sqrt(covariance[index, index]))
+        target = centre + sign * spread
+        clipped = min(max(target, float(own.getMin())), float(own.getMax()))
+        own.setVal(clipped)
+        found = float(self.getVal(normSet))
+        own.setVal(centre)
+        return found
+
+    def _propagated_total(
+        self, plus: list[float], minus: list[float], covariance: np.ndarray[Any, Any]
+    ) -> float:
+        """The linear error from the central differences and the correlation matrix."""
+        shifts = np.asarray([(p - m) * 0.5 for p, m in zip(plus, minus, strict=False)])
+        spreads = np.sqrt(np.diag(covariance))
+        scale = np.outer(spreads, spreads)
+        correlations = np.zeros_like(covariance)
+        np.divide(covariance, scale, out=correlations, where=scale > 0)
+        return float(np.sqrt(max(0.0, shifts @ (correlations @ shifts))))
+
     getValV = getVal
 
     def __float__(self) -> float:

@@ -79,6 +79,8 @@ class RooAbsRealLValue(RooAbsReal):
         self._binning: RooAbsBinning = RooUniformBinning(-INFINITY, INFINITY, 100)
         #: The named binnings and ranges, shared with every copy.
         self._shared: dict[str, RooAbsBinning] = SharedBinnings()
+        #: The named binnings and ranges this variable keeps to itself.
+        self._private: dict[str, RooAbsBinning] = {}
 
     def isFundamental(self) -> bool:
         return True
@@ -189,27 +191,35 @@ class RooAbsRealLValue(RooAbsReal):
 
     # -- ranges and binnings ------------------------------------------------------
 
+    def _named_binnings(self) -> dict[str, RooAbsBinning]:
+        """Every named binning and range: private ones first, then shared ones."""
+        return {**self._shared, **self._private}
+
     def getBinning(
-        self, name: Any = None, verbose: bool = True, createOnTheFly: bool = False
+        self,
+        name: Any = None,
+        verbose: bool = True,
+        createOnTheFly: bool = False,
+        shared: bool = True,
     ) -> Any:
         if not name:
             return self._binning
-        found = self._shared.get(str(name))
+        found = self._private.get(str(name)) or self._shared.get(str(name))
         if found is None:
             if not createOnTheFly:
                 return self._binning
             found = RooRangeBinning(self.getMin(), self.getMax(), str(name))
-            self._shared[str(name)] = found
+            (self._shared if shared else self._private)[str(name)] = found
         return found
 
     def hasBinning(self, name: str) -> bool:
-        return str(name) in self._shared
+        return str(name) in self._private or str(name) in self._shared
 
     def hasRange(self, name: Any) -> bool:
-        return name is None or (bool(name) and str(name) in self._shared)
+        return name is None or (bool(name) and self.hasBinning(str(name)))
 
     def getBinningNames(self) -> list[str]:
-        return ["", *sorted(self._shared)]
+        return ["", *sorted(self._named_binnings())]
 
     def getMin(self, name: Any = None) -> Any:  # an array, for a range whose end is a column
         return self.getBinning(name).lowBound()
@@ -286,18 +296,21 @@ class RooRealVar(RooAbsRealLValue):
 
     def _copy_state(self, other: Any) -> None:
         self._binning = other._binning.clone()
+        self._private = {name: one.clone(name) for name, one in other._private.items()}
         if isinstance(other._shared, SharedBinnings):
             other._shared.key(create=True)
 
     # -- ranges -------------------------------------------------------------------
 
     def setRange(self, *args: Any) -> None:
-        """``setRange(min, max)``, or ``setRange(name, min, max)`` for a named range."""
+        """``setRange(min, max)``, or ``setRange(name, min, max[, shared])`` for a named range."""
         if args and isinstance(args[0], str):
+            shared = bool(args[3]) if len(args) > 3 else True
+            target = self._shared if shared else self._private
             if any(hasattr(one, "getVal") for one in args[1:3]):
-                self._shared[args[0]] = self._param_binning(args[1], args[2], 100, args[0])
+                target[args[0]] = self._param_binning(args[1], args[2], 100, args[0])
                 return  # RooFit says nothing of a named range whose ends are functions
-            self._set_named_range(args[0], float(args[1]), float(args[2]))
+            self._set_named_range(args[0], float(args[1]), float(args[2]), shared)
             return
         if any(hasattr(one, "getVal") for one in args[:2]):
             self._param_range(*args[:2])
@@ -328,9 +341,9 @@ class RooRealVar(RooAbsRealLValue):
         ]
         return RooParamBinning(ends[0], ends[1], bins, name)
 
-    def _set_named_range(self, name: str, low: float, high: float) -> None:
-        exists = name in self._shared
-        binning = self.getBinning(name, createOnTheFly=True)
+    def _set_named_range(self, name: str, low: float, high: float, shared: bool = True) -> None:
+        exists = self.hasBinning(name)
+        binning = self.getBinning(name, createOnTheFly=True, shared=shared)
         binning.setRange(low, max(low, high))
         if not exists:
             log(
@@ -374,7 +387,7 @@ class RooRealVar(RooAbsRealLValue):
 
     def _named(self, name: str) -> Any:
         """``getBinning(name, true, true)``: the named range - made, and said, if it is new."""
-        if name not in self._shared:
+        if not self.hasBinning(name):
             log(
                 self,
                 INFO,
@@ -424,18 +437,27 @@ class RooRealVar(RooAbsRealLValue):
             return
         self.setVal(self.getBinning(name).binCenter(int(ibin)))
 
-    def setBins(self, nbins: int, name: Any = None) -> None:
+    def setBins(self, nbins: int, name: Any = None, shared: bool = True) -> None:
         if name:
-            self._shared[str(name)] = RooUniformBinning(
+            target = self._shared if shared else self._private
+            target[str(name)] = RooUniformBinning(
                 self.getMin(name), self.getMax(name), nbins, str(name)
             )
         else:
             self._binning = RooUniformBinning(self.getMin(), self.getMax(), nbins)
 
-    def setBinning(self, binning: RooAbsBinning, name: Any = None) -> None:
+    def removeBinning(self, name: Any) -> None:
+        """Forget a named binning or range, shared or private."""
+        self._shared.pop(str(name), None)
+        self._private.pop(str(name), None)
+
+    def setBinning(
+        self, binning: RooAbsBinning, name: Any = None, shared: bool = True
+    ) -> None:
         made = binning.clone(str(name) if name else "")
         if name:
-            self._shared[str(name)] = made
+            self.removeBinning(name)
+            (self._shared if shared else self._private)[str(name)] = made
         else:
             self._binning = made
             self._val = min(max(self._val, made.lowBound()), made.highBound())

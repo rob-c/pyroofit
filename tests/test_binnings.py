@@ -82,3 +82,25 @@ def test_a_binning_with_boundaries_of_its_own_is_looked_up_in_them() -> None:
             return np.array([0.0, 0.5, 2.0])
 
     assert list(Mine(0.0, 2.0, 2).binNumbers([0.25, 0.75, 1.5])) == [0, 1, 1]
+
+
+def test_a_private_range_is_copied_with_its_variable() -> None:
+    var = RooRealVar("var", "var", -10, 10)
+    var.setRange("myRange", 0, 1, False)
+    copy = var.clone()
+    copy.setRange("myRange", 1, 2)
+    assert var.getMin("myRange") == 0 and copy.getMin("myRange") == 1
+    copy.removeBinning("myRange")
+    assert not copy.hasRange("myRange") and var.hasRange("myRange")
+
+
+def test_replacing_a_shared_binning_replaces_it_for_copies() -> None:
+    var = RooRealVar("var", "var", -10, 10)
+    var.setBinning(RooUniformBinning(-9, 10, 20, "uniform"), "uniform")
+    copy = var.clone()
+    copy.setBinning(RooBinning(2, [-5.0, 5.0, 10.0], "custom"), "uniform")
+    assert var.getBinning("uniform") is copy.getBinning("uniform")
+    assert var.getMin("uniform") == -5 and var.getBins("uniform") == 2
+    assert copy.getMin("uniform") == -5 and copy.getBinning("uniform").binWidth(0) == 10
+    var.removeBinning("uniform")
+    assert not var.hasBinning("uniform")
