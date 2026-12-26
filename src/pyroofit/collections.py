@@ -175,6 +175,14 @@ class RooAbsCollection(RooPrintable, Written):
     def names(self) -> list[str]:
         return [one.GetName() for one in self._list]
 
+    def getStringValue(self, name: Any, defVal: Any = "", verbose: bool = False) -> str:
+        """``getStringValue(name)``: a string variable's value, or ``defVal`` for another member."""
+        del verbose
+        found = self.find(name)
+        if found is None or not getattr(found, "_is_string_var", False):
+            return str(defVal)
+        return str(found.getVal())
+
     def GetName(self) -> str:
         return self._name
 

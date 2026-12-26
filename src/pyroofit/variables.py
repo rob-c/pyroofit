@@ -15,13 +15,21 @@ from typing import Any
 import numpy as np
 
 from . import errors as _errors
+from .arg import RooAbsArg
 from .binning import RooAbsBinning, RooParamBinning, RooRangeBinning, RooUniformBinning
 from .messages import INFO, WARNING, log
 from .printing import g, kClassName, kExtras, kName, kValue
 from .real import Context, RooAbsReal
 from .shared import SharedBinnings
 
-__all__ = ["RooAbsRealLValue", "RooConstVar", "RooRealVar", "is_infinite", "real_constant"]
+__all__ = [
+    "RooAbsRealLValue",
+    "RooConstVar",
+    "RooRealVar",
+    "RooStringVar",
+    "is_infinite",
+    "real_constant",
+]
 
 #: ``RooNumber::infinity()``.
 INFINITY = math.inf
@@ -266,6 +274,49 @@ class RooAbsRealLValue(RooAbsReal):
 
     def printValue(self) -> str:
         return g(self.getVal())
+
+
+class RooStringVar(RooAbsArg):
+    """``RooStringVar``: a string-valued fundamental variable kept in a dataset's columns."""
+
+    #: Tells a dataset's column handling, and a collection's ``getStringValue``, what this is.
+    _is_string_var = True
+
+    def __init__(self, name: Any = "", title: Any = "", value: Any = "", size: Any = 1024) -> None:
+        super().__init__(name, title)
+        self._value = "" if value is None else str(value)
+        self._size = int(size)
+
+    def getVal(self) -> str:
+        return self._value
+
+    def setVal(self, value: Any) -> None:
+        self._value = "" if value is None else str(value)
+
+    def _assign(self, value: Any) -> None:
+        """``str = "text"``: C++'s ``RooStringVar::operator=(const char*)`` writes in place."""
+        self.setVal(value)
+
+    def isFundamental(self) -> bool:
+        return True
+
+    def isDerived(self) -> bool:
+        return False
+
+    def stored_value(self) -> str:
+        return self._value
+
+    def load_value(self, value: Any) -> None:
+        self.setVal(value)
+
+    def can_hold(self, value: Any) -> bool:
+        return True
+
+    def value_text(self, value: Any) -> str:
+        return str(value)
+
+    def copy_value_from(self, other: Any) -> None:
+        self.setVal(other.getVal())
 
 
 class RooRealVar(RooAbsRealLValue):

@@ -112,6 +112,8 @@ def _observables_from(
 
 def _held(one: Any, values: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
     """Which of ``values`` the variable can hold: in its range, or one of its states."""
+    if getattr(one, "_is_string_var", False):
+        return np.ones(len(values), dtype=bool)
     if isinstance(one, RooAbsCategory):
         return np.isin(values, list(one.states().values()))
     return np.asarray((values >= one.getMin()) & (values <= one.getMax()))
@@ -124,6 +126,11 @@ class RooDataSet(RooAbsData):
     _loaded: tuple[float, float] = (1.0, 1.0)
 
     def __init__(self, name: Any = "", title: Any = "", *args: Any, **kwargs: Any) -> None:
+        if not kwargs and (isinstance(name, RooAbsData) or isinstance(title, RooAbsData)):
+            other = name if isinstance(name, RooAbsData) else title
+            newname = title if isinstance(title, str) else None
+            self._copy_from(other, newname)
+            return
         variables, rest = _split(args)
         options = commands(rest, kwargs)
         for attribute in ("StoreError", "StoreAsymError"):
@@ -152,6 +159,22 @@ class RooDataSet(RooAbsData):
         if index is not None:
             _warned_slices("RooDataSet::ctor", name, options)
         self._fill(options, weight)
+
+    def _copy_from(self, other: RooAbsData, newname: str | None) -> None:
+        """Copy another dataset's events and variables, as ROOT's copy constructor does."""
+        super().__init__(newname or other.GetName(), other.GetTitle(), list(other.get()))
+        self._columns = {key: np.array(value, copy=True) for key, value in other._columns.items()}
+        self._errors = {key: np.array(value, copy=True) for key, value in other._errors.items()}
+        self._weights = None if other._weights is None else np.array(other._weights, copy=True)
+        self._sumw2 = None if other._sumw2 is None else np.array(other._sumw2, copy=True)
+        self._store_name, self._store_title = other._store_name, other._store_title
+        self._weight_var = (
+            None
+            if other._weight_var is None
+            else other._weight_var.clone(other._weight_var.GetName())
+        )
+        self._loaded = other._loaded
+        self._leave_at_last()
 
     def _fill(self, options: Commands, weight: str) -> None:
         source = options.get("Import")
@@ -430,8 +453,9 @@ class RooDataSet(RooAbsData):
         kept."""
         before = self.numEntries()
         for one in self._vars:
+            kind = object if getattr(one, "_is_string_var", False) else np.float64
             self._columns[one.GetName()] = np.concatenate(
-                [self._columns[one.GetName()], np.asarray(columns[one.GetName()], dtype=np.float64)]
+                [self._columns[one.GetName()], np.asarray(columns[one.GetName()], dtype=kind)]
             )
         if self._weights is not None or weights is not None:
             added = self.numEntries() - before
@@ -447,7 +471,8 @@ class RooDataSet(RooAbsData):
                 self._sumw2 = np.concatenate([base[:before], squares])
         if self.numEntries() > before:  # the dataset's variables hold the last event added
             for one in self._vars:
-                one.load_value(float(self._columns[one.GetName()][-1]))
+                last = self._columns[one.GetName()][-1]
+                one.load_value(last if getattr(one, "_is_string_var", False) else float(last))
 
     def append(self, other: RooDataSet) -> None:
         errors = errorcolumns.taken(self._vars, other, slice(None))

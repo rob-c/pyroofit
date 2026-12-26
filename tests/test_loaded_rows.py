@@ -8,8 +8,9 @@ import pytest
 
 from pyroofit.data.datahist import RooDataHist
 from pyroofit.data.dataset import RooDataSet
+from pyroofit.data.store import RooAbsDataStore, RooVectorDataStore
 from pyroofit.pdfs.basic import RooGaussian
-from pyroofit.variables import RooRealVar
+from pyroofit.variables import RooRealVar, RooStringVar
 
 
 def row(data: Any) -> tuple[float, float, float]:
@@ -179,3 +180,32 @@ def test_store_hands_back_the_variables_loaded_from_the_last_event() -> None:
     view = made.store()
     made.get(0)
     assert view.get()[0].getVal() == pytest.approx(4.0)
+    assert isinstance(view, RooVectorDataStore)
+    assert isinstance(view, RooAbsDataStore)
+    assert view.ClassName() == "RooVectorDataStore"
+    assert (view.GetName(), view.GetTitle()) == ("d", "d")
+
+
+def test_a_string_variable_keeps_string_events_and_is_copied_with_the_dataset() -> None:
+    name = RooStringVar("str", "test string", "")
+    data = RooDataSet("data", "data", name)
+    data.convertToTreeStore()
+    name._assign("str1")
+    data.add(name)
+    name._assign("str2")
+    data.add(name)
+    assert data.get(0).getStringValue("str") == "str1"
+    assert data.get(1).getStringValue("str") == "str2"
+    clone = RooDataSet(data)
+    assert clone.get(0).getStringValue("str") == "str1"
+    assert clone.get(1).getStringValue("str") == "str2"
+    assert data.get(0).getStringValue("missing", "fallback") == "fallback"
+    assert data.get(0)["str"].can_hold("x") and data.get(0)["str"].value_text("x") == "x"
+    assert data.get(0)["str"].isDerived() is False
+
+
+def test_a_dataset_is_only_on_the_heap_when_it_was_built_with_new() -> None:
+    data = RooDataSet("d", "d")
+    assert data.IsOnHeap() is False
+    data._cxx_on_heap = True
+    assert data.IsOnHeap() is True

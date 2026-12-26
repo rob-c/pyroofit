@@ -31,7 +31,7 @@ MODULES = {
     "customizer": ["RooCustomizer"],
     "data.datahist": ["RooDataHist"],
     "data.dataset": ["RooDataSet"],
-    "data.store": ["RooAbsData"],
+    "data.store": ["RooAbsData", "RooAbsDataStore", "RooVectorDataStore"],
     "derivative": ["RooDerivative"],
     "fitting.minimizer": ["RooMinimizer"],
     "fitting.nll": ["RooNLLVar"],
@@ -115,7 +115,7 @@ MODULES = {
     "rng": ["RooRandom"],
     "romberg": ["RooRombergIntegrator"],
     "simwstool": ["RooSimWSTool"],
-    "variables": ["RooAbsRealLValue", "RooConstVar", "RooRealVar"],
+    "variables": ["RooAbsRealLValue", "RooConstVar", "RooRealVar", "RooStringVar"],
     "workspace": ["RooWorkspace"],
 }
 

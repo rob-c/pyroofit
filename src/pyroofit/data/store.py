@@ -21,10 +21,24 @@ from ..persisting import Written
 from ..printing import RooPrintable, g, kArgs, kClassName, kName, kValue
 from . import errorcolumns
 
-__all__ = ["RooAbsData", "copies_of"]
+__all__ = ["RooAbsData", "RooAbsDataStore", "RooVectorDataStore", "copies_of"]
 
 
-class _StoreView:
+class RooAbsDataStore:
+    """``RooAbsDataStore``: the abstract base of a dataset's event stores."""
+
+    def ClassName(self) -> str:
+        return "RooAbsDataStore"
+
+
+class RooVectorDataStore(RooAbsDataStore):
+    """``RooVectorDataStore``: events kept as one column per observable."""
+
+    def ClassName(self) -> str:
+        return "RooVectorDataStore"
+
+
+class _StoreView(RooVectorDataStore):
     """The data store range RooFit macros use to look up the variables of a dataset."""
 
     def __init__(self, data: Any) -> None:
@@ -32,6 +46,12 @@ class _StoreView:
 
     def get(self) -> Any:
         return self._data.get()
+
+    def GetName(self) -> str:
+        return self._data.store_names()[0]
+
+    def GetTitle(self) -> str:
+        return self._data.store_names()[1]
 
 
 def copies_of(variables: Iterable[Any]) -> RooArgSet:
@@ -65,6 +85,10 @@ class RooAbsData(RooPrintable, Written):
     def convertToTreeStore(self) -> None:
         """``convertToTreeStore``: the events kept in a tree - as columns here, still."""
 
+    def IsOnHeap(self) -> bool:
+        """Whether the dataset was built with C++ ``new``, as ``RooAbsData::IsOnHeap`` asks."""
+        return bool(getattr(self, "_cxx_on_heap", False))
+
     def attachBuffers(self, extObs: Any) -> None:
         """``attachBuffers``: point the observables at external buffers - a no-op here, because
         there are no separate buffers: the event columns are the dataset's own arrays."""
@@ -78,7 +102,10 @@ class RooAbsData(RooPrintable, Written):
         self._title = str(title)
         self._vars = copies_of(as_list(variables))
         self._columns: dict[str, np.ndarray[Any, Any]] = {
-            one.GetName(): np.zeros(0) for one in self._vars
+            one.GetName(): np.empty(0, dtype=object)
+            if getattr(one, "_is_string_var", False)
+            else np.zeros(0)
+            for one in self._vars
         }
         self._errors = errorcolumns.cleared(self._vars)
         self._weights: np.ndarray[Any, Any] | None = None
