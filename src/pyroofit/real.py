@@ -119,6 +119,14 @@ class RooAbsReal(RooAbsArg):
 
     def compute(self, ctx: Context) -> Any:
         """RooFit's ``evaluate()``: the value, for the values ``ctx`` gives the variables."""
+        if type(self).evaluate is not RooAbsReal.evaluate:
+            from . import legacy
+
+            return legacy.evaluate(self, ctx)
+        raise NotImplementedError
+
+    def evaluate(self) -> Any:
+        """The method a hand-written C++ subclass overrides instead of ``compute()``."""
         raise NotImplementedError
 
     def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
@@ -189,11 +197,33 @@ class RooAbsReal(RooAbsArg):
 
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         """Which of ``names`` this class integrates over in closed form: none, by default."""
+        if type(self).getAnalyticalIntegral is not RooAbsReal.getAnalyticalIntegral:
+            from . import legacy
+
+            return legacy.analytic_names(self, names, rng)
         return frozenset()
 
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
         """The integral over ``names`` - a set :meth:`analytic_names` gave - in range ``rng``."""
+        if type(self).getAnalyticalIntegral is not RooAbsReal.getAnalyticalIntegral:
+            from . import legacy
+
+            return legacy.analytic(self, names, ctx, rng)
         raise NotImplementedError
+
+    def getAnalyticalIntegral(self, all_vars: Any, anal_vars: Any, range_name: Any = None) -> int:
+        """The C++ virtual a hand-written subclass overrides to integrate in closed form."""
+        return 0
+
+    def analyticalIntegral(self, code: int, range_name: Any = None) -> Any:
+        """The C++ virtual that evaluates the closed-form integral ``code`` names."""
+        raise NotImplementedError
+
+    def matchArgs(self, all_deps: Any, anal_deps: Any, *refs: Any) -> bool:
+        """``RooAbsReal::matchArgs``: whether ``allDeps`` has every input ``refs`` name."""
+        from . import legacy
+
+        return legacy.match_args(all_deps, anal_deps, *refs)
 
     def integral_code(self, names: frozenset[str]) -> int:
         """The code ``getAnalyticalIntegral`` returns for ``names``, which ROOT prints."""

@@ -212,6 +212,14 @@ class RooAbsRealLValue(RooAbsReal):
     def getMax(self, name: Any = None) -> Any:  # an array, for a range whose end is a column
         return self.getBinning(name).highBound()
 
+    def min(self, name: Any = None) -> Any:
+        """``RooAbsRealLValue::min``: the low end, as ``getMin`` gives it."""
+        return self.getMin(name)
+
+    def max(self, name: Any = None) -> Any:
+        """``RooAbsRealLValue::max``: the high end, as ``getMax`` gives it."""
+        return self.getMax(name)
+
     def getRange(self, name: Any = None) -> tuple[float, float]:
         return self.getMin(name), self.getMax(name)
 

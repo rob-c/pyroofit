@@ -21,6 +21,7 @@ import functools
 import itertools
 import weakref
 from collections.abc import Iterator
+from contextvars import ContextVar
 from typing import Any, cast
 
 import numpy as np
@@ -39,7 +40,7 @@ from .printing import (
 )
 from .showing import shown
 
-__all__ = ["Proxy", "RooAbsArg", "graph_changed"]
+__all__ = ["Proxy", "RooAbsArg", "RooRealProxy", "graph_changed"]
 
 #: How many times any node's name or inputs have changed: what the cached walks are checked against.
 _GRAPH = [0]
@@ -47,6 +48,8 @@ _GRAPH = [0]
 _SERIALS = itertools.count()
 #: Every node alive, by its number: where the nodes a node is an input of are found.
 _LIVE: weakref.WeakValueDictionary[int, RooAbsArg] = weakref.WeakValueDictionary()
+#: The leaf values a legacy model's proxies read during one batched evaluation, by name.
+_BOUND: ContextVar[dict[str, Any] | None] = ContextVar("_BOUND", default=None)
 
 
 def graph_changed() -> None:
@@ -171,6 +174,14 @@ class RooAbsArg(RooPrintable, Written):
         self._proxies: list[Proxy] = []
         self._attributes: set[str] = set()
         self._strings: dict[str, str] = {}
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Assign through a proxy attribute, as C++'s ``proxy = value`` does."""
+        existing = self.__dict__.get(name)
+        if isinstance(existing, RooRealProxy) and not isinstance(value, RooRealProxy):
+            existing._assign(value)
+            return
+        super().__setattr__(name, value)
 
     def _alive(self) -> None:
         """Number this node as the latest made, and keep where it can be found while it lives."""
@@ -670,6 +681,221 @@ class RooAbsArg(RooPrintable, Written):
             self.Print()
         for server in self.printed_servers():
             server.printComponentTree(str(indent) + "  ", namePat, nLevel - 1)
+
+
+class RooRealProxy:
+    """``RooTemplateProxy<RooAbsReal>``: one real-valued input a hand-written model holds.
+
+    A model translated from C++ reads a proxy as the value itself: it adds and multiplies
+    them, asks their range, assigns through them to store a generated value, and calls
+    methods the argument has.  The proxy forwards to that argument and registers it as its
+    owner's input, as ROOT's proxy does when it is constructed.
+    """
+
+    def __init__(self, *args: Any) -> None:
+        self._name = ""
+        self._title = ""
+        self._owner: Any = None
+        self._arg: Any = None
+        self._entry: Any = None
+        self._value_server = True
+        self._shape_server = False
+        if not args:
+            return
+        self._name = str(args[0])
+        if len(args) >= 2 and isinstance(args[1], str):
+            self._title = args[1]
+            if len(args) >= 3:
+                self._owner = args[2]
+            if len(args) >= 4 and not isinstance(args[3], bool):
+                self._value_server = bool(args[4]) if len(args) > 4 else True
+                self._shape_server = bool(args[5]) if len(args) > 5 else False
+                self._attach(args[3])
+            elif len(args) > 3:
+                self._value_server = bool(args[3])
+                if len(args) > 4:
+                    self._shape_server = bool(args[4])
+        elif len(args) >= 3:
+            self._owner = args[1]
+            other = args[2]
+            self._attach(other.absArg() if hasattr(other, "absArg") else other)
+        elif len(args) == 2 and not isinstance(args[1], bool):
+            self._owner = args[1]
+        elif len(args) == 2:
+            self._value_server = bool(args[1])
+
+    def _attach(self, target: Any) -> None:
+        if hasattr(target, "absArg"):
+            target = target.absArg()
+        self._arg = target
+        owner = self._owner
+        if owner is None or target is None or not hasattr(owner, "_proxy"):
+            return
+        if self._entry is None:
+            owner._proxy(self._name, target)
+            self._entry = owner._proxies[-1]
+        else:
+            self._entry.target = target
+            graph_changed()
+
+    def absArg(self) -> Any:
+        """``RooAbsProxy::absArg``: the argument this proxy stands for."""
+        return self._arg
+
+    def arg(self) -> Any:
+        """``RooTemplateProxy::arg``: the argument this proxy stands for."""
+        return self._arg
+
+    def setArg(self, new_ref: Any) -> None:
+        """Point this proxy at ``new_ref`` and tell the owner its input changed."""
+        self._attach(new_ref)
+
+    def GetName(self) -> str:
+        return self._name
+
+    def GetTitle(self) -> str:
+        return self._title
+
+    def GetValueServer(self) -> bool:
+        return self._value_server
+
+    def GetShapeServer(self) -> bool:
+        return self._shape_server
+
+    def getVal(self, nset: Any = None) -> Any:
+        target = self._arg
+        values = _BOUND.get()
+        if target is not None and values is not None:
+            name = target.GetName()
+            if name in values:
+                return values[name]
+            if nset is None and hasattr(target, "compute"):
+                return target.compute(values)
+        if target is None:
+            raise AttributeError(f"RooRealProxy {self._name!r} has no argument")
+        return target.getVal(nset) if nset is not None else target.getVal()
+
+    def _value(self) -> Any:
+        """The argument's value at this evaluation, an array when a context binds one."""
+        return self.getVal()
+
+    def getMin(self, name: Any = None) -> Any:
+        target = self._arg
+        if target is None:
+            raise AttributeError(f"RooRealProxy {self._name!r} has no argument")
+        return target.getMin(name)
+
+    def getMax(self, name: Any = None) -> Any:
+        target = self._arg
+        if target is None:
+            raise AttributeError(f"RooRealProxy {self._name!r} has no argument")
+        return target.getMax(name)
+
+    def min(self, name: Any = None) -> Any:
+        return self.getMin(name)
+
+    def max(self, name: Any = None) -> Any:
+        return self.getMax(name)
+
+    def setVal(self, value: Any) -> None:
+        target = self._arg
+        if target is None:
+            raise AttributeError(f"RooRealProxy {self._name!r} has no argument")
+        target.setVal(float(value))
+
+    def _assign(self, value: Any) -> None:
+        target = self._arg
+        if target is None:
+            raise AttributeError(f"RooRealProxy {self._name!r} has no argument")
+        if hasattr(target, "_assign"):
+            target._assign(value)
+        else:
+            target.setVal(float(value))
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        target = self.__dict__.get("_arg")
+        if target is not None and hasattr(target, name):
+            return getattr(target, name)
+        raise AttributeError(name)
+
+    def __float__(self) -> float:
+        return float(self._value())
+
+    def __int__(self) -> int:
+        return int(float(self._value()))
+
+    def __bool__(self) -> bool:
+        return bool(self._value())
+
+    def __neg__(self) -> Any:
+        return -self._value()
+
+    def __pos__(self) -> Any:
+        return +self._value()
+
+    def __add__(self, other: Any) -> Any:
+        return self._value() + _proxy_value(other)
+
+    def __radd__(self, other: Any) -> Any:
+        return _proxy_value(other) + self._value()
+
+    def __sub__(self, other: Any) -> Any:
+        return self._value() - _proxy_value(other)
+
+    def __rsub__(self, other: Any) -> Any:
+        return _proxy_value(other) - self._value()
+
+    def __mul__(self, other: Any) -> Any:
+        return self._value() * _proxy_value(other)
+
+    def __rmul__(self, other: Any) -> Any:
+        return _proxy_value(other) * self._value()
+
+    def __truediv__(self, other: Any) -> Any:
+        return self._value() / _proxy_value(other)
+
+    def __rtruediv__(self, other: Any) -> Any:
+        return _proxy_value(other) / self._value()
+
+    def __pow__(self, other: Any) -> Any:
+        return self._value() ** _proxy_value(other)
+
+    def __rpow__(self, other: Any) -> Any:
+        return _proxy_value(other) ** self._value()
+
+    def __eq__(self, other: object) -> Any:
+        if isinstance(other, RooRealProxy):
+            return self._arg is other._arg
+        if isinstance(other, (int, float)):
+            return self._value() == other
+        return NotImplemented
+
+    def __lt__(self, other: Any) -> Any:
+        return self._value() < _proxy_value(other)
+
+    def __le__(self, other: Any) -> Any:
+        return self._value() <= _proxy_value(other)
+
+    def __gt__(self, other: Any) -> Any:
+        return self._value() > _proxy_value(other)
+
+    def __ge__(self, other: Any) -> Any:
+        return self._value() >= _proxy_value(other)
+
+    def __hash__(self) -> int:
+        return id(self)
+
+    def __repr__(self) -> str:
+        target = self._arg
+        return f"<RooRealProxy {self._name}={target.GetName() if target is not None else None}>"
+
+
+def _proxy_value(value: Any) -> Any:
+    if isinstance(value, RooRealProxy):
+        return value._value()
+    return value
 
 
 def _observable_names(observables: Any) -> list[str]:

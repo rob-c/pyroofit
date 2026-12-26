@@ -331,6 +331,32 @@ class RooAbsPdf(RooAbsReal):
         """Global observables, ``nEvents`` sets of them: for a single density, ``generate``."""
         return self.generate(whatVars, int(nEvents))
 
+    def generator_code(self, names: frozenset[str]) -> int:
+        """The code ``getGenerator`` returns for drawing every observable in ``names``."""
+        if type(self).getGenerator is not RooAbsPdf.getGenerator:
+            from . import legacy
+
+            return legacy.generator_code(self, names)
+        return 0
+
+    def generate_event(self, code: int, rng: Any) -> dict[str, Any]:
+        """The values ``generateEvent`` leaves in the observables, by name."""
+        if type(self).generateEvent is not RooAbsPdf.generateEvent:
+            from . import legacy
+
+            return legacy.generate_event(self, code, rng)
+        raise NotImplementedError
+
+    def getGenerator(
+        self, direct_vars: Any, generate_vars: Any, static_init_ok: bool = True
+    ) -> int:
+        """The C++ virtual a hand-written subclass overrides to draw its observables itself."""
+        return 0
+
+    def generateEvent(self, code: int) -> None:
+        """The C++ virtual that fills the observables with one event for ``code``."""
+        raise NotImplementedError
+
     def generateBinned(self, *args: Any, **kwargs: Any) -> Any:
         from .generation.generate import generate_binned
 
