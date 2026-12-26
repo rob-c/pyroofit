@@ -103,8 +103,24 @@ def _without_minos(par: Any) -> None:
 class RooMinimizer:
     """Minuit, minimising ``function`` over its free parameters."""
 
+    class Config:
+        """``RooMinimizer::Config``: the constructor's settings, with ROOT's defaults."""
+
+        def __init__(self) -> None:
+            self.useGradient = True
+            self.useHessian = False
+            self.recoverFromNaN = 10.0
+            self.printEvalErrors = 10
+            self.doEEWall = 1
+            self.offsetting = -1
+            self.logf: Any = None
+            self.parallelize = 0
+            self.enableParallelGradient = True
+            self.enableParallelDescent = False
+
     def __init__(self, function: Any, cfg: Any = None) -> None:
         self.function = function
+        self.cfg = cfg
         #: The variables, and the categories Minuit cannot vary (:mod:`.discrete`).
         params, self.categories = parameters(self, function)
         self.params = [p for p in params if not p.isConstant()]

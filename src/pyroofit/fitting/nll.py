@@ -194,6 +194,28 @@ class RooNLLVar(RooAbsReal):
         ``SumW2Error``'s covariance - or, again, with its weight."""
         self._weight_squared = bool(flag)
 
+    def setUseGeneratedFunctionCode(self, flag: bool) -> None:
+        """``RooEvaluatorWrapper``: whether the generated evaluator is used.
+
+        xrdroot evaluates the same expression in Python, so both settings give the same
+        values and the switch only records what was asked."""
+        self._use_generated_function_code = bool(flag)
+
+    def gradient(self, out: Any) -> None:
+        """``RooEvaluatorWrapper::gradient``: the value's derivative for each parameter.
+
+        The generated code has no Python equivalent, so a central difference at ROOT's
+        test step gives the same numbers as the evaluator's numerical reference."""
+        params = list(self.getParameters())
+        for index, par in enumerate(params):
+            original = par.getVal()
+            par.setVal(original + 1e-8)
+            plus = self.getVal()
+            par.setVal(original - 1e-8)
+            minus = self.getVal()
+            par.setVal(original)
+            out[index] = (plus - minus) / 2e-8
+
     @property
     def counted(self) -> Any:
         """What each event counts with: its weight, or the square of it - which a binned
@@ -380,19 +402,32 @@ class RooNLLVar(RooAbsReal):
             "Summation contains a RooNLLVar, using its error level")  # fmt: skip
         return 0.5
 
-    def getParameters(self, observables: Any = None, stripDisconnected: bool = True) -> RooArgSet:
+    def getParameters(
+        self, observables: Any = None, stripDisconnected: Any = True, *rest: Any
+    ) -> Any:
         """``RooEvaluatorWrapper::getParameters``: the variables the evaluation computes with. A
         choice's parameters are among them whichever is chosen, unless they are to be stripped;
-        what a projection integrates over never is, for no node of the evaluation reads it."""
-        found = RooArgSet(self.pdf.getParameters(self.data, stripDisconnected))
-        if not stripDisconnected:
+        what a projection integrates over never is, for no node of the evaluation reads it.
+        A second positional ``RooArgSet`` is ROOT's output-set overload: it is filled and the
+        call answers ``False``."""
+        out = stripDisconnected if isinstance(stripDisconnected, RooArgSet) else None
+        strip = not (rest and isinstance(rest[-1], (bool, int)) and not rest[-1])
+        if out is None:
+            strip = bool(stripDisconnected) and strip
+        found = RooArgSet(self.pdf.getParameters(self.data, strip))
+        if not strip:
             read = _read_by(self.pdf, {})
             found = RooArgSet([one for one in found if one.GetName() in read])
         for constraint in self.constraints:
             found.add(constraint.getParameters(self.data))
-        return RooArgSet(
+        found = RooArgSet(
             [one for one in found if one.GetName() not in _names(observables)]
         ).sorted_copy()
+        if out is not None:
+            out.add(found, True)
+            out.sort()
+            return False
+        return found
 
     def getVal(self, nset: Any = None) -> float:
         """The likelihood whole: ROOT hides the offset its minimiser works with."""
