@@ -79,6 +79,42 @@ def _correlation_axis(start: tuple[float, float], end: tuple[float, float]) -> A
     return axis
 
 
+def _deviation(left: float, right: float, tolerance: float) -> bool:
+    """ROOT's relative deviation: a non-zero reference divides, zero compares absolutely."""
+    return abs((left - right) / right) >= tolerance if right != 0.0 else abs(left) >= tolerance
+
+
+def _absolute(left: float, right: float, tolerance: float) -> bool:
+    return abs(left - right) >= tolerance
+
+
+def _say(verbose: bool, message: str) -> None:
+    if verbose:
+        print(message)
+
+
+def _difference(prefix: str, name: str, itself: float, theirs: float, what: str) -> str:
+    """ROOT's isIdentical mismatch line for one value or error."""
+    return (
+        f"RooFitResult::isIdentical: {prefix} {name} differs in {what}:\t"
+        f"{_number(itself)} vs.\t{_number(theirs)}\t({_number(_ratio(itself, theirs))})"
+    )
+
+
+def _number(value: float) -> str:
+    """A double as C++'s default stream prints it: six significant digits."""
+    return f"{value:g}"
+
+
+def _ratio(left: float, right: float) -> float:
+    """``(left - right) / right`` as C++ divides it, including a zero denominator."""
+    if right != 0.0:
+        return (left - right) / right
+    if left == right:
+        return float("nan")
+    return float("inf") if left > right else -float("inf")
+
+
 class RooFitResult(RooPrintable, Written):
     """The outcome of one fit."""
 
@@ -265,6 +301,104 @@ class RooFitResult(RooPrintable, Written):
         frame.addObject(line)
         if "A" in said:
             frame.addObject(_correlation_axis(axis_start, axis_end))
+
+    def isIdenticalNoCov(
+        self, other: Any, tol: float = 1e-6, tolErr: float = 1e-3, verbose: bool = True
+    ) -> bool:
+        """``isIdenticalNoCov``: whether results agree in values and errors, not covariances."""
+        identical = not _deviation(self._min_nll, other._min_nll, tol)
+        if not identical:
+            _say(
+                verbose,
+                "RooFitResult::isIdentical: minimized value of -log(L) is different "
+                f"{_number(self._min_nll)} vs. {_number(other._min_nll)}",
+            )
+        sections = (
+            (self._const, other._const, "constant parameter"),
+            (self._init, other._init, "initial parameter"),
+            (self._final, other._final, "final parameter"),
+        )
+        for pars, otherpars, prefix in sections:
+            compared = self._compare_parameters(pars, otherpars, prefix, tol, tolErr, verbose)
+            identical = compared and identical
+        return identical
+
+    def _compare_parameters(
+        self, pars: Any, otherpars: Any, prefix: str, tol: float, tolErr: float, verbose: bool
+    ) -> bool:
+        """ROOT's value-and-error comparison of one fit-result parameter list."""
+        out = True
+        for tv in pars:
+            name = tv.GetName()
+            ov = otherpars.find(name)
+            if ov is None:
+                _say(verbose, f"RooFitResult::isIdentical: cannot find {prefix} "
+                              f"{name} in reference")  # fmt: skip
+                out = False
+                continue
+            ours, theirs = float(tv.getVal()), float(ov.getVal())
+            if _deviation(ours, theirs, tol):
+                _say(verbose, _difference(prefix, name, ours, theirs, "value"))
+                out = False
+            if isinstance(tv, RooRealVar) and isinstance(ov, RooRealVar):
+                ours, theirs = float(tv.getError()), float(ov.getError())
+                if _deviation(ours, theirs, tolErr):
+                    _say(verbose, _difference(prefix, name, ours, theirs, "error"))
+                    out = False
+        return out
+
+    def isIdentical(
+        self, other: Any, tol: float = 1e-6, tolCorr: float = 1e-4, verbose: bool = True
+    ) -> bool:
+        """``isIdentical``: values, errors and correlations agree, as ROOT compares them."""
+        identical = self.isIdenticalNoCov(other, tol, 1e-3, verbose)
+        if len(self._final) <= 1:
+            return identical
+        global_corr = self._compare_global_correlations(other, tolCorr, verbose)
+        corr = self._compare_correlations(other, tolCorr, verbose)
+        return identical and global_corr and corr
+
+    def _compare_global_correlations(self, other: Any, tolCorr: float, verbose: bool) -> bool:
+        """ROOT's comparison of each global correlation coefficient, by parameter name."""
+        names = self._final.names()
+        other_names = other._final.names()
+        own, theirs = self.global_correlations(), other.global_correlations()
+        out = True
+        for index, name in enumerate(names):
+            label = f"GC[{name}]"
+            if name not in other_names:
+                _say(verbose, "RooFitResult::isIdentical: cannot find global correlation "
+                              f"coefficient {label} in reference")  # fmt: skip
+                out = False
+                continue
+            ours, their_value = float(own[index]), float(theirs[other_names.index(name)])
+            if _absolute(ours, their_value, tolCorr):
+                _say(verbose, _difference("global correlation coefficient", label, ours,
+                                         their_value, "value"))  # fmt: skip
+                out = False
+        return out
+
+    def _compare_correlations(self, other: Any, tolCorr: float, verbose: bool) -> bool:
+        """ROOT's comparison of each correlation coefficient, by the pair's parameter names."""
+        names = self._final.names()
+        other_names = other._final.names()
+        own, theirs = self.correlations(), other.correlations()
+        out = True
+        for row, first in enumerate(names):
+            for col, second in enumerate(names):
+                label = f"C[{first},{second}]"
+                if first not in other_names or second not in other_names:
+                    _say(verbose, "RooFitResult::isIdentical: cannot find correlation coefficient "
+                                  f"{label} in reference")  # fmt: skip
+                    out = False
+                    continue
+                ours = float(own[row, col])
+                their_value = float(theirs[other_names.index(first), other_names.index(second)])
+                if _absolute(ours, their_value, tolCorr):
+                    _say(verbose, _difference("correlation coefficient", label, ours,
+                                             their_value, "value"))  # fmt: skip
+                    out = False
+        return out
 
     def covarianceMatrix(self) -> TMatrixDSym:
         return TMatrixDSym(len(self._cov), self._cov)
