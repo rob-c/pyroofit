@@ -88,6 +88,7 @@ MODULES = {
         "RooBinWidthFunction",
     ],
     "pdfs.resolution": ["RooResolutionModel", "RooTruthModel"],
+    "pdfs.genprodproj": ["RooGenProdProj"],
     "pdfs.prodpdf": ["RooProdPdf"],
     "pdfs.simultaneous": ["RooSimultaneous"],
     "pdfs.shapes": [

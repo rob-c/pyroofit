@@ -91,7 +91,7 @@ def _projection(
     made = pdf.__dict__.setdefault("_projections", {})
     key = (tuple(id(one) for one in term.pdfs), term.own, part, rng, norm_rng)
     if key not in made:
-        made[key] = RooGenProdProj(term.pdfs, part, term.own, rng, norm_rng)
+        made[key] = RooGenProdProj._internal(term.pdfs, part, term.own, rng, norm_rng)
     return made[key]
 
 

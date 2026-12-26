@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from ..collections import as_list
 from ..functions import RooProduct
 from ..integral import RooRealIntegral
 from ..integration import closed_names
@@ -47,10 +48,47 @@ class RooGenProdProj(RooAbsReal):
     """The integral over ``iset`` of the product of ``pdfs``, over its integral over ``nset``."""
 
     def __init__(
-        self, pdfs: list[Any], iset: frozenset[str], nset: frozenset[str], rng: Any, norm_rng: Any
+        self,
+        name: Any = "",
+        title: Any = "",
+        pdfs: Any = None,
+        iset: Any = None,
+        nset: Any = None,
+        config: Any = None,
+        rangeName: Any = None,
     ) -> None:
+        del config, rangeName
+        items = as_list(pdfs)
+        iset_names = frozenset(one.GetName() for one in as_list(iset))
+        nset_names = frozenset(one.GetName() for one in as_list(nset))
+        self._setup(str(name), str(title), items, iset_names, nset_names, None, None)
+
+    @classmethod
+    def _internal(
+        cls,
+        pdfs: list[Any],
+        iset: frozenset[str],
+        nset: frozenset[str],
+        rng: Any,
+        norm_rng: Any,
+    ) -> RooGenProdProj:
+        """The constructor the product-projection cache uses, with RooFit's own name."""
         name = term_name(pdfs, iset, nset, rng, own_name)
-        super().__init__(name, name)
+        made = cls.__new__(cls)
+        made._setup(name, name, pdfs, iset, nset, rng, norm_rng)
+        return made
+
+    def _setup(
+        self,
+        name: str,
+        title: str,
+        pdfs: list[Any],
+        iset: frozenset[str],
+        nset: frozenset[str],
+        rng: Any,
+        norm_rng: Any,
+    ) -> None:
+        super().__init__(name, title)
         self.pdfs = self._list_proxy("compSetN", pdfs)
         self.numerator = _made(f"{name}_numerator", pdfs, iset, rng)
         self.denominator = _made(f"{name}_denominator", pdfs, nset, norm_rng)
@@ -66,7 +104,7 @@ def _made(name: str, pdfs: list[Any], names: frozenset[str], rng: Any) -> Any:
     for pdf in pdfs:
         mine = alone & pdf.dependents()
         closed = closed_names(pdf, mine, rng) if mine else mine
-        parts.append(RooRealIntegral(pdf, closed, None, rng) if closed else pdf)
+        parts.append(RooRealIntegral._internal(pdf, closed, None, rng) if closed else pdf)
         left -= closed
     product = RooProduct(f"{name}_Range[{rng}]" if rng else name, "product", parts)
-    return RooRealIntegral(product, left, None, rng) if left else product
+    return RooRealIntegral._internal(product, left, None, rng) if left else product

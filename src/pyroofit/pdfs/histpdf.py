@@ -183,27 +183,60 @@ class _Histogram:
         """Binned where the value is the bin's, not interpolated between bins."""
         return self.order == 0
 
+    @staticmethod
+    def _requested_name(obs: Any, names: frozenset[str]) -> tuple[str, float] | None:
+        """The integration variable a pdf observable stands for, and its Jacobian scale.
+
+        A plain observable stands for itself. A ``RooLinearVar`` may stand for its
+        underlying variable when the caller integrates over that variable, as ROOT
+        resolves a linear transformation before the histogram's analytical integral;
+        the integral over the underlying variable is the transformed one divided by
+        the absolute slope.
+        """
+        if obs.GetName() in names:
+            return obs.GetName(), 1.0
+        base = getattr(obs, "_var", None)
+        if (
+            base is not None
+            and obs.InheritsFrom("RooLinearVar")
+            and base.GetName() in names
+        ):
+            scale = abs(float(obs.jacobian()))
+            if scale != 0.0:
+                return base.GetName(), scale
+        return None
+
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
         """All the observables: the sum of the weights, or of the bins' shares inside a part of
         the range - except that an interpolated histogram is integrated numerically over a part,
         unless its observable is a stretched one (:mod:`.momentmorph`)."""
-        mine = frozenset(one.GetName() for one in self.observables)
-        if not (mine <= names and all(one.isFundamental() for one in self.observables)):
-            return frozenset()
+        matched: list[str] = []
+        for obs in self.observables:
+            found = self._requested_name(obs, names)
+            if found is None:
+                return frozenset()
+            matched.append(found[0])
         if self.order > 0 and any(
             not _full_range(obs, var, rng) and not getattr(obs, "derived", False)
             for obs, var in zip(self.observables, self._hist_vars, strict=False)
         ):
             return frozenset()
-        return mine
+        return frozenset(matched)
 
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
         pairs = list(zip(self.observables, self._hist_vars, strict=False))
+        scale = 1.0
+        for obs in self.observables:
+            found = self._requested_name(obs, names)
+            if found is not None:
+                scale *= found[1]
         if all(_full_range(obs, var, rng) for obs, var in pairs):
-            return self.data.sum(not self.density)
-        ranges = {var.GetName(): (obs.getMin(rng), obs.getMax(rng)) for obs, var in pairs
-                  if hasattr(obs, "getMin")}  # fmt: skip
-        return self.data.sum_in(ranges, not self.density)
+            found = self.data.sum(not self.density)
+        else:
+            ranges = {var.GetName(): (obs.getMin(rng), obs.getMax(rng)) for obs, var in pairs
+                      if hasattr(obs, "getMin")}  # fmt: skip
+            found = self.data.sum_in(ranges, not self.density)
+        return found / scale if scale != 1.0 else found
 
 
 def _full_range(obs: Any, var: Any, rng: Any) -> bool:

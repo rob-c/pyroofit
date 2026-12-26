@@ -50,19 +50,66 @@ class RooGaussian(RooAbsPdf):
             return kernels.fast_exp(arg * arg * (-0.5 / (sig * sig)))
         return libm.exp(-0.5 * arg * arg / (sig * sig))
 
+    def _matched_over(
+        self, names: frozenset[str]
+    ) -> tuple[str, Any, Any, float] | None:
+        """Which of x and mean is being integrated, and the Jacobian scale.
+
+        A ``RooLinearVar`` may be the requested observable - or its underlying variable
+        may be what the caller asked to integrate over, as ROOT resolves a linear
+        transformation of an integrated observable before calling the density's
+        analytical integral. In the second case integrating over the underlying range
+        is the transformed observable's range divided by the absolute slope.
+        """
+        for over, other in ((self.x, self.mean), (self.mean, self.x)):
+            found = self._match_over(over, names)
+            if found is None:
+                continue
+            target = found
+            if target in self.sigma.dependents() or over.GetName() in self.sigma.dependents():
+                continue
+            if over.GetName() in names:
+                return target, over, other, 1.0
+            scale = abs(float(over.jacobian()))
+            if scale != 0.0:
+                return target, over, other, scale
+        return None
+
+    @staticmethod
+    def _match_over(over: Any, names: frozenset[str]) -> str | None:
+        """The requested variable name ``over`` can stand for, or ``None``."""
+        if over.GetName() in names:
+            return over.GetName()
+        base = getattr(over, "_var", None)
+        if (
+            base is not None
+            and over.InheritsFrom("RooLinearVar")
+            and base.GetName() in names
+        ):
+            return base.GetName()
+        return None
+
     def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
-        for one in (self.x, self.mean):
-            if one.isFundamental() and one.GetName() in names:
-                return frozenset([one.GetName()])
-        return frozenset()
+        found = self._matched_over(names)
+        return frozenset() if found is None else frozenset([found[0]])
 
     def integral_code(self, names: frozenset[str]) -> int:
         return 1 if self.x.GetName() in names else 2
 
     def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
-        over, other = (self.x, self.mean) if self.x.GetName() in names else (self.mean, self.x)
+        found = self._matched_over(names)
+        if found is None:
+            over, other = (
+                (self.x, self.mean)
+                if self.x.GetName() in names
+                else (self.mean, self.x)
+            )
+            scale = 1.0
+        else:
+            _, over, other, scale = found
         low, high = over.getMin(rng), over.getMax(rng)
-        return mf.gaussian_integral(low, high, other.compute(ctx), self.sigma.compute(ctx))
+        value = mf.gaussian_integral(low, high, other.compute(ctx), self.sigma.compute(ctx))
+        return value / scale if scale != 1.0 else value
 
     def generator_code(self, names: frozenset[str]) -> int:
         """``getGenerator``: 1 to draw ``x``, 2 to draw ``mean``, 0 for neither."""

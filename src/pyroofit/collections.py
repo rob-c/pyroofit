@@ -68,6 +68,49 @@ def _constant(item: Any) -> Any:
 _C = TypeVar("_C", bound="RooAbsCollection")
 
 
+class _ArgIterator:
+    """An iterator over a collection, as RooFit's ``begin()``/``end()`` return one.
+
+    A translated constructor takes the two ends as ``coll.begin(), coll.end()``;
+    the iterator keeps both ends a position in the same sequence so that
+    :class:`RooAbsCollection` can copy the range as C++'s iterator constructor does.
+    """
+
+    __slots__ = ("_owner", "_position")
+
+    def __init__(self, owner: Any, position: int) -> None:
+        self._owner = owner
+        self._position = position
+
+    def __deref__(self) -> Any:
+        return self._owner[self._position]
+
+    def __iadd__(self, step: int) -> _ArgIterator:
+        self._position += int(step)
+        return self
+
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, _ArgIterator)
+            and self._owner is other._owner
+            and self._position == other._position
+        )
+
+
+def _is_range_pair(items: list[Any]) -> bool:
+    """Whether ``items`` is C++'s ``(begin, end)`` iterator pair."""
+    return (
+        len(items) == 2
+        and isinstance(items[0], _ArgIterator)
+        and isinstance(items[1], _ArgIterator)
+    )
+
+
+def _between_iterators(first: _ArgIterator, last: _ArgIterator) -> list[Any]:
+    owner = first._owner
+    return [owner[at] for at in range(first._position, last._position)]
+
+
 class RooAbsCollection(RooPrintable, Written):
     """What a set and a list share: their members, found by name or position."""
 
@@ -80,6 +123,8 @@ class RooAbsCollection(RooPrintable, Written):
         items = list(args)
         if items and isinstance(items[-1], str):
             self._name = items.pop()
+        if _is_range_pair(items):
+            items = _between_iterators(items[0], items[1])
         for item in _flat(items):
             self.add(_constant(item))
 
@@ -154,6 +199,14 @@ class RooAbsCollection(RooPrintable, Written):
                 raise KeyError(f"{type(self).__name__} has no member called {key!r}")
             return found
         return self._list[key]
+
+    def begin(self) -> _ArgIterator:
+        """The start of the members, for C++'s ``begin()``/``end()`` range construction."""
+        return _ArgIterator(self._list, 0)
+
+    def end(self) -> _ArgIterator:
+        """The end of the members."""
+        return _ArgIterator(self._list, len(self._list))
 
     def __iter__(self) -> Iterator[Any]:
         return iter(list(self._list))
@@ -232,6 +285,12 @@ class RooAbsCollection(RooPrintable, Written):
         """A collection of the same members - not copies of them - called ``name``."""
         made = self._like(self._list)
         made._name = self._name if name is None else str(name)
+        return made
+
+    def __value_copy__(self) -> RooAbsCollection:
+        """ROOT's copy constructor: a new collection holding the same member pointers."""
+        made = self._like(self._list)
+        made._name = self._name
         return made
 
     clone = Clone

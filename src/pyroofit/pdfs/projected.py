@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..arg import _ServerList
 from ..collections import as_list
 from ..integration import announce, integral_name
 from ..pdf import RooAbsPdf
@@ -31,6 +32,38 @@ class RooProjectedPdf(RooAbsPdf):
         super().__init__(name, title)
         self.intpdf = self._proxy("!IntegratedPdf", pdf)
         self.projected_out = frozenset(one.GetName() for one in as_list(intobs))
+
+    def _projected_flags(self) -> list[tuple[Any, bool, bool]]:
+        """The underlying density's servers with the projected-out ones marked as shape.
+
+        ``RooProjectedPdf`` exposes the underlying density as a neutral server and its
+        own servers with the projected variables moved from the value list to the shape
+        list, so a client that walks the graph sees they shape the density but not its
+        value.
+        """
+        shapes: list[tuple[Any, bool, bool]] = []
+        values: list[tuple[Any, bool, bool]] = []
+        known = self.intpdf.value_servers()
+        for server in self.intpdf.servers():
+            shape = (
+                server.GetName() in self.projected_out
+                or bool(server.dependents() & self.projected_out)
+            )
+            value = any(server is one for one in known) and not shape
+            if shape:
+                shapes.append((server, False, True))
+            elif value:
+                values.append((server, True, False))
+        return [(self.intpdf, False, False), *shapes, *values]
+
+    def servers(self) -> list[Any]:
+        return _ServerList(one for one, _, _ in self._projected_flags())
+
+    def value_servers(self) -> list[Any]:
+        return [one for one, value, _ in self._projected_flags() if value]
+
+    def shape_servers(self) -> list[Any]:
+        return [one for one, _, shape in self._projected_flags() if shape]
 
     def integrated_names(self) -> frozenset[str]:
         return self.projected_out

@@ -235,7 +235,9 @@ def _expanded(ctx: dict[str, Any]) -> dict[str, Any]:
 def integral_name(func: Any, names: frozenset[str], rng: Any) -> str:
     """``g_Int[x]``, or ``g_Int[x|signal]`` over a named range: what ROOT calls an integral,
     the variables sorted by name as ``integralNameSuffix`` sorts them."""
-    order = sorted(one.GetName() for one in func.leaves() if one.GetName() in names)
+    found = {one.GetName() for one in func.leaves() if one.GetName() in names}
+    found.update(one.GetName() for one in func.servers() if one.GetName() in names)
+    order = sorted(found)
     suffix = f"|{rng}" if rng else ""
     return f"{func.GetName()}_Int[{','.join(order)}{suffix}]"
 
@@ -306,7 +308,8 @@ def _integrator(func: Any, numeric: list[str], rng: Any) -> str:
 
 def integral(func: Any, names: frozenset[str], ctx: dict[str, Any], rng: Any = None) -> Any:
     """The integral of ``func`` over the variables ``names``, over each part of a range ``a,b``."""
-    names = frozenset(names) & func.dependents()
+    closed = closed_names(func, names, rng)
+    names = (frozenset(names) & func.dependents()) | closed
     if not names:
         return func.compute(ctx)
     parts = [one for one in str(rng).split(",") if one] if rng else [None]

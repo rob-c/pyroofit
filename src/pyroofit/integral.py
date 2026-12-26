@@ -13,10 +13,10 @@ from typing import Any
 
 import numpy as np
 
-from .arg import integral_key
+from .arg import _ServerList, integral_key
 from .binning import RooRangeBinning, evaluating
 from .cmdargs import RooCmdArg, commands
-from .collections import as_list
+from .collections import RooArgSet, as_list
 from .integration import closed_names, integral_name
 from .integratorconfig import configured
 from .messages import DEBUG, INFO, log
@@ -32,26 +32,255 @@ class RooRealIntegral(RooAbsReal):
 
     def __init__(
         self,
+        name: Any = "",
+        title: Any = "",
+        function: Any = None,
+        depList: Any = None,
+        funcNormSet: Any = None,
+        config: RooNumIntConfig | None = None,
+        rangeName: Any = None,
+    ) -> None:
+        if function is None:
+            super().__init__(name, title)
+            self.func = None
+            self.names: frozenset[str] = frozenset()
+            self.nset: frozenset[str] | None = None
+            self.rng = rangeName
+            self._others: list[Any] = []
+            self._integration_config = RooNumIntConfig.defaultConfig()
+            self._unsaid = False
+            self._func_norm_set: Any = None
+            return
+        items = as_list(depList)
+        names = frozenset(one.GetName() for one in items)
+        others = [one for one in items if one.GetName() not in function.dependents()]
+        norm = None if funcNormSet is None else RooArgSet(as_list(funcNormSet))
+        nset = None if norm is None else frozenset(one.GetName() for one in norm)
+        self._setup(function, str(name), str(title), names, nset, rangeName, others, config, norm)
+
+    @classmethod
+    def _internal(
+        cls,
         func: Any,
         names: frozenset[str],
         nset: frozenset[str] | None,
         rng: Any,
         others: Any = (),
         config: RooNumIntConfig | None = None,
-    ) -> None:
+    ) -> RooRealIntegral:
+        """The constructor ``createIntegral`` uses, naming the integral as RooFit does."""
         name = integral_name(func, names, rng)
         if nset:
             name += f"_Norm[{','.join(sorted(nset & func.dependents()))}]"
-        super().__init__(name, f"Integral of {func.GetTitle()}")
+        made = cls.__new__(cls)
+        made._setup(
+            func, name, f"Integral of {func.GetTitle()}", names, nset, rng,
+            list(others), config, None,
+        )
+        return made
+
+    def _setup(
+        self,
+        func: Any,
+        name: str,
+        title: str,
+        names: frozenset[str],
+        nset: frozenset[str] | None,
+        rng: Any,
+        others: list[Any],
+        config: RooNumIntConfig | None,
+        func_norm_set: Any,
+    ) -> None:
+        super().__init__(name, title)
         self.func = self._proxy("!func", func)
         self.names, self.nset, self.rng = names, nset, rng
         self._others = list(others)
         self._integration_config = config if config is not None else func.getIntegratorConfig()
+        self._func_norm_set = func_norm_set
         self._unsaid = False  # whether its numerical part is yet to be said: see _recursive
         self._announce()
 
+    def funcNormSet(self) -> Any:
+        """``funcNormSet``: the normalisation set the direct constructor was given."""
+        return self._func_norm_set
+
+    def integrand(self) -> Any:
+        """``integrand``: the function being integrated."""
+        return self.func
+
+    def intRange(self) -> Any:
+        """``intRange``: the named range integrated over, if any."""
+        return self.rng
+
     def integrated_names(self) -> frozenset[str]:
         return self.names
+
+    def _integration_observable(self, name: str) -> Any:
+        """The direct dependent of the integrand that stands for ``name``.
+
+        A linear observable can be reached through the variable under it; ROOT
+        resolves that before asking the density for a closed form, so the
+        observable itself - not only a fundamental leaf - is what is integrated.
+        """
+        servers = self.func.servers()
+        for server in servers:
+            if server.GetName() == name:
+                return server
+        for server in servers:
+            if not server.isFundamental() and name in server.dependents():
+                return server
+        return None
+
+    def _analytic_observables(self) -> list[Any]:
+        closed = closed_names(self.func, self.names, self.rng)
+        found: list[Any] = []
+        leaves = self.func.leaves()
+        for name in sorted(closed):
+            obs = self._integration_observable(name)
+            if obs is None:
+                obs = next((one for one in leaves if one.GetName() == name), None)
+            if obs is not None:
+                found.append(obs)
+        return found
+
+    def anaIntVars(self) -> RooArgSet:
+        """``anaIntVars``: the observables whose integrals have a closed form."""
+        return RooArgSet(self._analytic_observables())
+
+    def numIntRealVars(self) -> RooArgSet:
+        """``numIntRealVars``: the real observables integrated numerically."""
+        closed = closed_names(self.func, self.names, self.rng)
+        numeric = self.names & self.func.dependents() - closed
+        return RooArgSet([one for one in self.func.leaves() if one.GetName() in numeric])
+
+    def numIntCatVars(self) -> RooArgSet:
+        """``numIntCatVars``: the discrete observables summed over."""
+        return RooArgSet()
+
+    def intVars(self) -> RooArgSet:
+        """``intVars``: every observable this integral integrates or sums over."""
+        found = RooArgSet()
+        parts = (*self.anaIntVars(), *self.numIntRealVars(), *self.numIntCatVars(), *self._others)
+        for one in parts:
+            if found.find(one.GetName()) is None:
+                found.add(one)
+        return found
+
+    def _numeric_leaf(self, name: str) -> Any:
+        for server in self.func.servers():
+            if server.GetName() == name and server.isFundamental():
+                return server
+        for leaf in self.func.leaves():
+            if leaf.GetName() == name:
+                return leaf
+        return None
+
+    def _projected_servers(self) -> list[tuple[Any, bool, bool]]:
+        """The direct servers of the integral, in ROOT's order, with their flags.
+
+        An integrated observable comes first - a fundamental one as a shape server,
+        a derived one ROOT resolved to an analytical variable as neutral. The
+        integrand follows, neutral; then what the resolved observable is made of,
+        then the integrand's remaining value servers.
+        """
+        closed = closed_names(self.func, self.names, self.rng)
+        found: list[tuple[Any, bool, bool]] = []
+
+        def add(one: Any, value: bool, shape: bool) -> None:
+            if one is None:
+                return
+            for index, (seen, had_value, had_shape) in enumerate(found):
+                if seen is one:
+                    found[index] = (seen, had_value or value, had_shape or shape)
+                    return
+            found.append((one, value, shape))
+
+        def flags(node: Any, one: Any) -> tuple[bool, bool]:
+            value = any(one is item for item in node.value_servers())
+            shape = any(one is item for item in node.shape_servers())
+            return value, shape
+
+        def expand(node: Any, targets: list[str]) -> None:
+            matched_children: list[tuple[Any, bool, bool]] = []
+            others: list[tuple[Any, bool, bool]] = []
+            for server in node.servers():
+                value, shape = flags(node, server)
+                matched = [
+                    target for target in targets
+                    if server.GetName() == target or target in server.dependents()
+                ]
+                if matched:
+                    if server.isFundamental():
+                        matched_children.append((server, False, True))
+                    else:
+                        matched_children.append((server, False, False))
+                elif value or shape:
+                    others.append((server, value, shape))
+            for server, value, shape in matched_children:
+                add(server, value, shape)
+            for server, value, shape in others:
+                if value and not shape:
+                    add(server, value, shape)
+            for server, value, shape in others:
+                if shape:
+                    add(server, value, shape)
+            for server, _value, _shape in matched_children:
+                if not server.isFundamental():
+                    expand(server, targets)
+
+        for name in sorted(self.names):
+            if name not in self.func.dependents():
+                continue
+            server = self._integration_observable(name) if name in closed else None
+            if name in closed and server is not None:
+                add(server, False, server.isFundamental())
+                continue
+            leaf = self._numeric_leaf(name)
+            if leaf is not None:
+                add(leaf, False, True)
+
+        add(self.func, False, False)
+
+        matched_nodes: list[tuple[Any, list[str]]] = []
+        others: list[tuple[Any, bool, bool]] = []
+        for server in self.func.servers():
+            value, shape = flags(self.func, server)
+            if not value and not shape:
+                continue
+            targets = [
+                target for target in sorted(self.names)
+                if target in self.func.dependents()
+                and (server.GetName() == target or target in server.dependents())
+            ]
+            if targets:
+                if server.isFundamental():
+                    add(server, False, True)
+                else:
+                    matched_nodes.append((server, targets))
+            elif value or shape:
+                others.append((server, value, shape))
+        for server, targets in matched_nodes:
+            expand(server, targets)
+        for server, value, shape in others:
+            if value and not shape:
+                add(server, value, shape)
+        for server, value, shape in others:
+            if shape:
+                add(server, value, shape)
+        return found
+
+    def servers(self) -> list[Any]:
+        return _ServerList(one for one, _, _ in self._projected_servers())
+
+    def value_servers(self) -> list[Any]:
+        return [one for one, value, _ in self._projected_servers() if value]
+
+    def shape_servers(self) -> list[Any]:
+        return [one for one, _, shape in self._projected_servers() if shape]
+
+    def isValid(self) -> bool:
+        """``isValid``: an integral made by these constructors is valid."""
+        return True
 
     def announce_numeric(self) -> None:
         """``RooRealIntegral::init``'s line, if part of the integral is numerical."""
@@ -127,7 +356,11 @@ class RooRealIntegral(RooAbsReal):
 
     def _factorised(self) -> list[Any]:
         """The variables integrated over that the function does not depend on: each is a width."""
-        return [one for one in self._others if one.GetName() not in self.func.dependents()]
+        servers = {server.GetName() for server in self.func.servers()}
+        return [
+            one for one in self._others
+            if one.GetName() not in self.func.dependents() and one.GetName() not in servers
+        ]
 
     def compute(self, ctx: Context) -> Any:
         from . import kernels
@@ -180,8 +413,10 @@ class RooRealIntegral(RooAbsReal):
         """The function's integral; a numerical one the last found, if what it depends on is as it
         was then - ``RooRealIntegral`` is evaluated when a server of it has changed, and a fit
         asks for one of a parameter's at every step of every other."""
-        func, over = self.func, self.names & self.func.dependents()
-        if closed_names(func, over, self.rng) == over:
+        func = self.func
+        closed = closed_names(func, self.names, self.rng)
+        over = (self.names & func.dependents()) | closed
+        if closed == over:
             return func.integrate(self.names, ctx, self.rng)
         with evaluating(ctx):
             key = integral_key(func, over, ctx, self.rng)
@@ -269,7 +504,7 @@ def _recursive(
         if not inner or inner == left:
             inner = left
         mine = [one for one in others if one.GetName() in inner]
-        func = RooRealIntegral(func, inner, nset, rng, mine, config)
+        func = RooRealIntegral._internal(func, inner, nset, rng, mine, config)
         func._unsaid = True
         nset, left = None, left - inner
         if not left:

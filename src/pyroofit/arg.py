@@ -27,7 +27,7 @@ from typing import Any, cast
 import numpy as np
 
 from . import cout
-from .collections import RooArgList, RooArgSet, as_list
+from .collections import RooArgList, RooArgSet, _ArgIterator, as_list
 from .messages import DEBUG, debugging, log
 from .persisting import Written
 from .printing import (
@@ -117,6 +117,22 @@ def _integral_inputs(node: RooAbsArg, names: frozenset[str], rng: Any,
     for server in node.servers():
         found.extend(_integral_inputs(server, names, rng, seen))
     return found
+
+
+class _ServerList(list[Any]):
+    """A node's servers, as a list that also has C++'s ``begin()`` and ``end()``.
+
+    ROOT's ``servers()`` returns a collection, and a translated macro copies it
+    with ``RooArgList{arg.servers().begin(), arg.servers().end()}``. A plain
+    list compares equal to what existing code expects and these two methods
+    let that range construction work.
+    """
+
+    def begin(self) -> _ArgIterator:
+        return _ArgIterator(self, 0)
+
+    def end(self) -> _ArgIterator:
+        return _ArgIterator(self, len(self))
 
 
 class Proxy:
@@ -265,7 +281,7 @@ class RooAbsArg(RooPrintable, Written):
             for one in proxy.args():
                 if not any(one is seen for seen in found):
                     found.append(one)
-        return found
+        return _ServerList(found)
 
     def value_servers(self) -> list[Any]:
         """What this node's *value* is computed from, its shape inputs left out - ROOT's
@@ -281,6 +297,25 @@ class RooAbsArg(RooPrintable, Written):
                 if not any(one is seen for seen in found):
                     found.append(one)
         return found
+
+    def shape_servers(self) -> list[Any]:
+        """The inputs that only say how this node is shaped, not what its value is."""
+        found: list[Any] = []
+        for proxy in self._proxies:
+            if not proxy.shape:
+                continue
+            for one in proxy.args():
+                if not any(one is seen for seen in found):
+                    found.append(one)
+        return found
+
+    def isValueServer(self, other: Any) -> bool:
+        """Whether this node is a direct value server of ``other``, as ROOT's client list says."""
+        return any(one is self for one in other.value_servers())
+
+    def isShapeServer(self, other: Any) -> bool:
+        """Whether this node is a direct shape server of ``other``."""
+        return any(one is self for one in other.shape_servers())
 
     def _walk_value(self) -> Iterator[RooAbsArg]:
         """:meth:`_walk` over this node's value inputs only."""
@@ -546,6 +581,15 @@ class RooAbsArg(RooPrintable, Written):
 
     def isConstant(self) -> bool:
         return self.getAttribute("Constant")
+
+    def addOwnedComponents(self, comps: Any) -> bool:
+        """``RooAbsArg::addOwnedComponents``: keep components alive with this node."""
+        owned = self.__dict__.setdefault("_owned_components", [])
+        if isinstance(comps, (RooArgList, RooArgSet, list, tuple)):
+            owned.extend(as_list(comps))
+        elif comps is not None:
+            owned.append(comps)
+        return True
 
     # -- values -------------------------------------------------------------------
 
