@@ -83,8 +83,12 @@ def _shared_binnings(builder: Builder, record: Streamed) -> SharedBinnings:
 
 
 def _named_binnings(record: Streamed) -> dict[str, Any]:
-    return {str(name): binning(other)
-            for name, other in (record.get("_altBinning") or {}).items()}
+    alt = record.get("_altBinning")
+    if isinstance(alt, dict):
+        return {str(name): binning(other) for name, other in alt.items()}
+    if not isinstance(alt, Streamed):
+        return {}
+    return {name_of(other): binning(other) for other in alt.get("items") or ()}
 
 
 @maker("RooConstVar")

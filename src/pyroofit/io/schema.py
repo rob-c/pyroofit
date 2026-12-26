@@ -39,6 +39,10 @@ def custom_fields(classname: str, version: int) -> set[str]:
     }[classname]
 
 
+#: Members earlier versions of a layout wrote that the current layout dropped.
+RETIRED = {("RooAbsArg", 7): frozenset({"_cacheList", "_eocache"})}
+
+
 def declared(record: Streamed, classname: str) -> set[str] | None:
     if record.version is None:  # Synthetic test/engine records have no wire header.
         return None
@@ -50,7 +54,10 @@ def declared(record: Streamed, classname: str) -> set[str] | None:
             )
         return custom_fields(classname, record.version)
     layout = LAYOUTS.get(classname)
-    return None if layout is None else {member[0] for member in layout[1]}
+    if layout is None:
+        return None
+    fields = {member[0] for member in layout[1]}
+    return fields | RETIRED.get((classname, record.version), frozenset())
 
 
 def members(record: Streamed) -> None:
