@@ -115,7 +115,7 @@ MODULES = {
     "rng": ["RooRandom"],
     "romberg": ["RooRombergIntegrator"],
     "simwstool": ["RooSimWSTool"],
-    "variables": ["RooAbsRealLValue", "RooConstVar", "RooRealVar", "RooStringVar"],
+    "variables": ["RooAbsRealLValue", "RooConstVar", "RooLinearVar", "RooRealVar", "RooStringVar"],
     "workspace": ["RooWorkspace"],
 }
 

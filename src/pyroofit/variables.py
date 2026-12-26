@@ -17,14 +17,15 @@ import numpy as np
 from . import errors as _errors
 from .arg import RooAbsArg
 from .binning import RooAbsBinning, RooParamBinning, RooRangeBinning, RooUniformBinning
-from .messages import INFO, WARNING, log
+from .messages import ERROR, INFO, WARNING, log
 from .printing import g, kClassName, kExtras, kName, kValue
-from .real import Context, RooAbsReal
+from .real import Context, RooAbsReal, value_of
 from .shared import SharedBinnings
 
 __all__ = [
     "RooAbsRealLValue",
     "RooConstVar",
+    "RooLinearVar",
     "RooRealVar",
     "RooStringVar",
     "is_infinite",
@@ -599,6 +600,206 @@ class RooRealVar(RooAbsRealLValue):
         return super().printMultiline(contents, verbose, indent) + (
             f"{indent}--- RooRealVar ---\n{indent}  Error = {g(self.getError())}{unit}\n"
         )
+
+
+class _LinearBinning(RooAbsBinning):
+    """``RooLinTransBinning``: an input binning seen through ``slope * x + offset``.
+
+    The slope and offset are read from the owning :class:`RooLinearVar` each time a
+    boundary is asked for, so a transformation whose slope changes moves its bins
+    with it, as ROOT's mutable ``_binning`` does.
+    """
+
+    def __init__(self, input: Any, owner: Any) -> None:
+        super().__init__(0.0, 1.0)
+        self._input = input
+        self._owner = owner
+
+    def _factors(self) -> tuple[float, float]:
+        return float(self._owner._slope.getVal()), float(self._owner._offset.getVal())
+
+    def _trans(self, value: float, slope: float, offset: float) -> float:
+        return value * slope + offset
+
+    def _inv_trans(self, value: float, slope: float, offset: float) -> float:
+        if slope == 0.0:
+            return 0.0
+        return (value - offset) / slope
+
+    def _bin_trans(self, index: int, slope: float, bins: int) -> int:
+        return index if slope > 0 else bins - index - 1
+
+    def lowBound(self) -> float:
+        slope, offset = self._factors()
+        edge = self._input.lowBound() if slope > 0 else self._input.highBound()
+        return self._trans(edge, slope, offset)
+
+    def highBound(self) -> float:
+        slope, offset = self._factors()
+        edge = self._input.highBound() if slope > 0 else self._input.lowBound()
+        return self._trans(edge, slope, offset)
+
+    def numBins(self) -> int:
+        return int(self._input.numBins())
+
+    def numBoundaries(self) -> int:
+        return int(self._input.numBoundaries())
+
+    def isUniform(self) -> bool:
+        return False
+
+    def binWidth(self, index: int) -> float:
+        slope, _ = self._factors()
+        return slope * float(self._input.binWidth(self._bin_trans(index, slope, self.numBins())))
+
+    def averageBinWidth(self) -> float:
+        slope, _ = self._factors()
+        return slope * float(self._input.averageBinWidth())
+
+    def binLow(self, index: int) -> float:
+        slope, offset = self._factors()
+        chosen = self._bin_trans(index, slope, self.numBins())
+        edge = self._input.binLow(chosen) if slope > 0 else self._input.binHigh(chosen)
+        return self._trans(edge, slope, offset)
+
+    def binHigh(self, index: int) -> float:
+        slope, offset = self._factors()
+        chosen = self._bin_trans(index, slope, self.numBins())
+        edge = self._input.binHigh(chosen) if slope > 0 else self._input.binLow(chosen)
+        return self._trans(edge, slope, offset)
+
+    def binCenter(self, index: int) -> float:
+        slope, offset = self._factors()
+        return self._trans(
+            self._input.binCenter(self._bin_trans(index, slope, self.numBins())), slope, offset
+        )
+
+    def array(self) -> Any:
+        slope, offset = self._factors()
+        edges = np.asarray(self._input.array(), dtype=np.float64) * slope + offset
+        if slope < 0:
+            edges = edges[::-1]
+        return edges.copy()
+
+    def binNumbers(self, x: Any) -> Any:
+        slope, offset = self._factors()
+        values = np.asarray(x, dtype=np.float64)
+        if slope == 0.0:
+            return np.zeros(values.shape, dtype=np.int64)
+        return np.asarray(self._input.binNumbers((values - offset) / slope), dtype=np.int64)
+
+    def binNumber(self, x: float) -> int:
+        slope, offset = self._factors()
+        if slope == 0.0:
+            return 0
+        return int(self._input.binNumber((float(x) - offset) / slope))
+
+    def setRange(self, low: float, high: float) -> None:
+        slope, offset = self._factors()
+        if slope == 0.0:
+            return
+        first, second = self._inv_trans(low, slope, offset), self._inv_trans(high, slope, offset)
+        if slope > 0:
+            self._input.setRange(first, second)
+        else:
+            self._input.setRange(second, first)
+
+    def clone(self, name: Any = None) -> Any:
+        made = _LinearBinning(self._input.clone(name), self._owner)
+        if name is not None:
+            made._name = str(name)
+        return made
+
+
+class RooLinearVar(RooAbsRealLValue):
+    """``RooLinearVar``: an lvalue that is ``slope * variable + offset``.
+
+    Setting its value inverts that relation into the underlying lvalue, and its
+    binning is the underlying binning transformed by the current slope and offset.
+    """
+
+    def __init__(
+        self,
+        name: Any = "",
+        title: Any = "",
+        variable: Any = None,
+        slope: Any = None,
+        offset: Any = None,
+        unit: str = "",
+    ) -> None:
+        super().__init__(name, title, unit)
+        if variable is None:
+            return
+        self._var = self._proxy("var", variable)
+        self._slope = self._proxy("slope", _as_real(1.0 if slope is None else slope))
+        self._offset = self._proxy("offset", _as_real(0.0 if offset is None else offset))
+
+    def isFundamental(self) -> bool:
+        return False
+
+    def isDerived(self) -> bool:
+        return True
+
+    def compute(self, ctx: Context) -> Any:
+        if getattr(self, "_var", None) is None:
+            return 0.0
+        return self._slope.compute(ctx) * self._var.compute(ctx) + self._offset.compute(ctx)
+
+    def getVal(self, nset: Any = None) -> float:
+        return value_of(self.compute({}))
+
+    def setVal(self, value: float) -> None:
+        if getattr(self, "_var", None) is None:
+            return
+        slope, offset = float(self._slope.getVal()), float(self._offset.getVal())
+        if slope == 0.0:
+            log(
+                self,
+                ERROR,
+                "Eval",
+                f"RooLinearVar::setVal({self._name}): ERROR: slope is zero, cannot invert relation",
+            )
+            return
+        self._touched += 1
+        self._var.setVal((float(value) - offset) / slope)
+
+    def setConstant(self, value: bool = True) -> None:
+        self.setAttribute("Constant", bool(value))
+
+    def getBinning(
+        self,
+        name: Any = None,
+        verbose: bool = True,
+        createOnTheFly: bool = False,
+        shared: bool = True,
+    ) -> Any:
+        if getattr(self, "_var", None) is None:
+            return self._binning
+        input_binning = self._var.getBinning(str(name) if name else None, verbose,
+                                             createOnTheFly, shared)
+        return _LinearBinning(input_binning, self)
+
+    def hasBinning(self, name: str) -> bool:
+        return getattr(self, "_var", None) is not None and self._var.hasBinning(str(name))
+
+    def getBinningNames(self) -> list[str]:
+        if getattr(self, "_var", None) is None:
+            return [""]
+        return list(self._var.getBinningNames())
+
+    def jacobian(self) -> float:
+        return float(self._slope.getVal()) if getattr(self, "_slope", None) is not None else 1.0
+
+    def isJacobianOK(self, depList: Any = None) -> bool:
+        return self.jacobian() != 0.0
+
+    def printValue(self) -> str:
+        return g(self.getVal())
+
+
+def _as_real(value: Any) -> Any:
+    """A coefficient argument: a RooAbsReal as it is, or a number made a constant."""
+    return value if hasattr(value, "getVal") else real_constant(float(value))
 
 
 def _middle(low: float, high: float) -> float:
