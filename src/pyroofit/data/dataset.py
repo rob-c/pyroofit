@@ -164,9 +164,15 @@ class RooDataSet(RooAbsData):
 
     def _load(self, index: int) -> None:
         super()._load(index)
-        self._loaded = (float(self.weights()[index]), float(self.weights_squared()[index]))
+        weights, squared = self._weights, self._sumw2
+        if weights is None:
+            weight = weight_squared = 1.0
+        else:
+            weight = float(weights[index])
+            weight_squared = float(squared[index]) if squared is not None else weight * weight
+        self._loaded = (weight, weight_squared)
         if self._weight_var is not None:
-            self._weight_var.load_value(self._loaded[0])
+            self._weight_var.load_value(weight)
 
     def _titled_after(self, source: Any) -> None:
         """``RooVectorDataStore::loadValues`` names the store after the one it copied."""

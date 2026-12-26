@@ -36,6 +36,23 @@ def test_adding_an_event_loads_its_values_and_not_its_weight(data: RooDataSet) -
     assert data.weightSquared() == 4.0
 
 
+class _UnguardedWeights(RooDataSet):
+    """A dataset that notices a row read rebuilding the weight arrays."""
+
+    def weights(self) -> Any:
+        raise AssertionError("reading a row rebuilt the weights")
+
+
+def test_reading_a_row_of_an_unweighted_dataset_does_not_rebuild_its_weights() -> None:
+    x = RooRealVar("x", "x", 0.0, -10.0, 10.0)
+    made = _UnguardedWeights("d", "d", [x])
+    for value in (1.0, 2.0):
+        x.setVal(value)
+        made.add([x])
+    made.get(1)
+    assert (made.weight(), made.weightSquared()) == (1.0, 1.0)
+
+
 def test_reducing_leaves_both_datasets_on_the_last_event_each_saw(data: RooDataSet) -> None:
     assert row(data.reduce("x<3")) == (2.0, 12.0, 2.0)
     assert row(data) == (4.0, 14.0, 3.0)
