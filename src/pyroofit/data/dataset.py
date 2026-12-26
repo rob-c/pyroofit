@@ -148,7 +148,11 @@ class RooDataSet(RooAbsData):
 
     def _fill(self, options: Commands, weight: str) -> None:
         source = options.get("Import")
-        if isinstance(source, dict) or isinstance(source, str) or options.every("Import")[1:]:
+        mapping = (
+            hasattr(source, "items") and hasattr(source, "keys") and not isinstance(source, str)
+        )
+        slices = isinstance(source, dict) or mapping or isinstance(source, str)
+        if slices or options.every("Import")[1:]:
             from .slices import import_slices
 
             import_slices(self, options)

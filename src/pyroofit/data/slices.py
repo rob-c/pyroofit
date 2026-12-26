@@ -21,7 +21,7 @@ def _slices(options: Any) -> dict[str, Any]:
     found: dict[str, Any] = {}
     for one in options.every("Import"):
         first = one.value(0)
-        if isinstance(first, dict):
+        if isinstance(first, dict) or hasattr(first, "items"):
             found.update({str(k): v for k, v in first.items()})
         elif isinstance(first, str):
             found[first] = one.value(1)

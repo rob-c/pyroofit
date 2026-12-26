@@ -24,8 +24,9 @@ __all__ = ["RooSimultaneous"]
 def _pairs(arg: Any) -> list[tuple[str, Any]] | None:
     """A map's label-density pairs: a ``dict``, or the ``[[label, pdf], ...]`` a translated
     macro's map initializer ``{{"label", &pdf}, ...}`` is."""
-    if isinstance(arg, dict):
-        return list(arg.items())
+    if isinstance(arg, dict) or (hasattr(arg, "items") and hasattr(arg, "keys")
+                                 and not isinstance(arg, str)):  # fmt: skip
+        return [(str(key), pdf) for key, pdf in arg.items()]
     if isinstance(arg, (list, tuple)) and arg and all(_is_pair(p) for p in arg):
         return [(str(p[0]), p[1]) for p in arg]
     return None

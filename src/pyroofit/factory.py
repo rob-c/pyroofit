@@ -86,6 +86,7 @@ class Factory:
         text = text.strip()
         for method in (
             self._number,
+            self._boolean,
             self._string,
             self._list,
             self._variable,
@@ -106,6 +107,15 @@ class Factory:
         from .pdfs.basic import ref
 
         return ref(float(text))
+
+    @staticmethod
+    def _boolean(text: str) -> Any:
+        """A C++ boolean literal as the factory writes it, ``true`` or ``false``."""
+        if text == "true":
+            return True
+        if text == "false":
+            return False
+        return None
 
     @staticmethod
     def _string(text: str) -> Any:
