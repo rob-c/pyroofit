@@ -424,3 +424,36 @@ def test_terms_of_nothing_expected_are_not_numbers_unless_nothing_came() -> None
     assert made.expo.extendedTerm(0.0, 0.0, 0.0, True) == 0.0
     made.scale.setVal(0)
     assert made.sum.createNLL(Counts(0, 0, 0).data).getVal() == 0.0
+
+
+def test_a_multi_real_selects_the_model_its_category_index_names() -> None:
+    from pyroofit.pdfs.multipdf import RooMultiReal
+    from pyroofit.variables import RooRealVar
+
+    first = RooRealVar("model1", "model1", 5.0)
+    second = RooRealVar("model2", "model2", 10.0)
+    index = RooCategory("index", "index")
+    multi = RooMultiReal("multi", "multi", index, RooArgList(first, second))
+    assert multi.getNumModels() == 2
+    index.setIndex(0)
+    assert multi.getVal() == 5.0 and multi.getCurrentReal() is first
+    index.setIndex(1)
+    assert multi.getVal() == 10.0 and multi.getCurrentReal() is second
+
+
+def test_a_multi_real_lists_only_the_selected_models_parameters_when_stripping() -> None:
+    from pyroofit.pdfs.multipdf import RooMultiReal
+    from pyroofit.variables import RooRealVar
+
+    first = RooRealVar("model1", "model1", 5.0, 0.0, 10.0)
+    second = RooRealVar("model2", "model2", 10.0, 5.0, 15.0)
+    observable = RooRealVar("x", "x", 0.0, -1.0, 1.0)
+    index = RooCategory("index", "index")
+    multi = RooMultiReal("multi", "multi", index, RooArgList(first, second))
+    observables, params = RooArgSet(observable), RooArgSet()
+    index.setIndex(0)
+    multi.getParameters(observables, params, True)
+    assert [one.GetName() for one in params] == ["index", "model1"]
+    index.setIndex(1)
+    multi.getParameters(observables, params, True)
+    assert [one.GetName() for one in params] == ["index", "model2"]

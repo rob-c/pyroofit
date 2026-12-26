@@ -12,11 +12,12 @@ from __future__ import annotations
 from enum import IntEnum
 from typing import Any
 
+from ..collections import RooArgSet, as_list
 from ..pdf import RooAbsPdf
-from ..real import Context
+from ..real import Context, RooAbsReal
 from ..variables import RooConstVar
 
-__all__ = ["RooMultiPdf"]
+__all__ = ["RooMultiPdf", "RooMultiReal"]
 
 
 class PenaltyScheme(IntEnum):
@@ -35,7 +36,6 @@ class RooMultiPdf(RooAbsPdf):
 
     def __init__(self, name: Any, title: Any, index: Any, pdfList: Any) -> None:
         super().__init__(name, title)
-        from ..collections import as_list
 
         self._pdfs = list(as_list(pdfList))
         if not self._pdfs:
@@ -151,3 +151,78 @@ def _free_number(pdf: Any) -> Any:
     """``conste = 2``: how many of the density's variables are not constant."""
     free = sum(not one.isConstant() for one in pdf.getVariables())
     return RooConstVar(f"const{pdf.GetName()}", "", free)
+
+
+class RooMultiReal(RooAbsReal):
+    """``RooMultiReal``: the value an index category selects from a list of functions."""
+
+    def __init__(self, name: Any, title: Any, indexCat: Any, models: Any) -> None:
+        super().__init__(name, title)
+        self._models = list(as_list(models))
+        if not self._models:
+            raise ValueError(
+                "RooMultiReal needs at least one model to choose between; "
+                "an empty list has nothing to be the selected one."
+            )
+        for position in range(len(self._models)):
+            indexCat.defineType(f"model{position}", position)
+        self._list_proxy("_models", self._models)
+        self._index = self._proxy("_index", indexCat)
+
+    def getCurrentIndex(self) -> int:
+        return int(self._index.getIndex())
+
+    def getCurrentReal(self) -> Any:
+        return self._models[self.getCurrentIndex()]
+
+    def getNumModels(self) -> int:
+        return len(self._models)
+
+    def indexCategory(self) -> Any:
+        return self._index
+
+    def getModelList(self) -> list[Any]:
+        return list(self._models)
+
+    def servers(self) -> list[Any]:
+        return [self._index, *self._models]
+
+    def connected_servers(self) -> list[Any]:
+        index = self.getCurrentIndex()
+        if 0 <= index < len(self._models):
+            return [self._models[index], self._index]
+        return [*list(self._models), self._index]
+
+    def compute(self, ctx: Context) -> Any:
+        index = self.getCurrentIndex()
+        if index < 0 or index >= len(self._models):
+            return 0.0
+        return self._models[index].compute(ctx)
+
+    def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
+        index = self.getCurrentIndex()
+        if index < 0 or index >= len(self._models):
+            return 0.0
+        return self._models[index].value(ctx, nset, rng)
+
+    def getParameters(self, observables: Any = None, *rest: Any) -> Any:
+        strip = not (rest and isinstance(rest[-1], (bool, int)) and not rest[-1])
+        if strip and rest and isinstance(rest[0], RooArgSet):
+            rest[0].removeAll()
+        return super().getParameters(observables, *rest)
+
+    def _parameters(self, observables: Any, strip: bool = True) -> Any:
+        if not strip:
+            return super()._parameters(observables, strip)
+        index = self.getCurrentIndex()
+        selected = self._models[index] if 0 <= index < len(self._models) else None
+        found: list[Any] = []
+        if selected is not None:
+            if selected.isFundamental():
+                wanted = [] if observables is None else as_list(observables)
+                if not wanted or not selected.dependsOn(observables):
+                    found.append(selected)
+            else:
+                found.extend(selected.getParameters(observables))
+        found.append(self._index)
+        return RooArgSet(found, "parameters").sorted_copy()
