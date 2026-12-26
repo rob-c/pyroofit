@@ -18,6 +18,7 @@ from pymaths.contraction import fmuladd
 from pyroofit._random import libm
 
 __all__ = [
+    "asinh",
     "erf",
     "erfc",
     "lgamma",
@@ -42,6 +43,12 @@ Array = Any
 _erf = np.vectorize(math.erf, otypes=[np.float64])
 _erfc = np.vectorize(math.erfc, otypes=[np.float64])
 _lgamma = np.vectorize(math.lgamma, otypes=[np.float64])
+_asinh = np.vectorize(math.asinh, otypes=[np.float64])
+
+
+def asinh(x: Array) -> Array:
+    """The inverse hyperbolic sine, through the C library, at any shape."""
+    return math.asinh(x) if np.ndim(x) == 0 else _asinh(x)
 
 
 def erf(x: Array) -> Array:

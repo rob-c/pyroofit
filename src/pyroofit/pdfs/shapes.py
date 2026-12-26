@@ -19,21 +19,31 @@ from pyroofit._special import landau_cdf, landau_pdf
 
 from .. import batchforms, kernels
 from .. import mathsfuncs as mf
+from ..mathsfuncs import Array
 from ..messages import ERROR, log
 from ..pdf import RooAbsPdf, check_range
 from ..printing import g
-from ..real import Context
+from ..real import Context, RooAbsReal
 from .basic import ref
 
 __all__ = [
     "RooArgusBG",
     "RooBifurGauss",
     "RooBreitWigner",
+    "RooBukinPdf",
     "RooCBShape",
+    "RooDstD0BG",
+    "RooJohnson",
     "RooLandau",
+    "RooLegendre",
     "RooLognormal",
+    "RooNovosibirsk",
     "RooPoisson",
+    "RooVoigtian",
 ]
+
+#: ``sqrt(2)`` as ROOT's sources spell it.
+_SQRT2 = 1.4142135623730951
 
 
 class _Shape(RooAbsPdf):
@@ -394,3 +404,384 @@ def _cephes_lgamma(values: Any) -> Any:
     flat = np.asarray(values, dtype=np.float64)
     found = [log_gamma(v) if v > 0 else float(libm.lgamma(v)) for v in flat.ravel().tolist()]
     return np.array(found, dtype=np.float64).reshape(flat.shape)[()]
+
+
+class RooBukinPdf(_Shape):
+    """``RooBukinPdf``: Bukin's asymmetric peak - a Gaussian top with shaped tails."""
+
+    inputs = ("x", "Xp", "sigp", "xi", "rho1", "rho2")
+
+    def __init__(self, name: Any, title: Any, *args: Any) -> None:
+        super().__init__(name, title, *args)
+        check_range(self, [self.sigp], 0.0)
+        check_range(self, [self.rho1], -1.0, 0.0)
+        check_range(self, [self.rho2], 0.0, 1.0)
+        check_range(self, [self.xi], -1.0, 1.0)
+
+    def compute(self, ctx: Context) -> Any:
+        x, Xp, sigp, xi, rho1, rho2 = (self.v(k, ctx) for k in self.inputs)
+        with np.errstate(all="ignore"):
+            consts = 2.0 * np.sqrt(2.0 * math.log(2.0))
+            hp = sigp * consts
+            log_two = math.log(2.0)
+            r4 = np.sqrt(xi * xi + 1.0)
+            r1 = xi / r4
+            r5 = np.where(np.abs(xi) > math.exp(-6.0), xi / libm.log(r4 + xi), 1.0)
+            x1 = Xp + (hp / 2.0) * (r1 - 1.0)
+            x2 = Xp + (hp / 2.0) * (r1 + 1.0)
+            left = rho1 * (x - x1) * (x - x1) / (Xp - x1) / (Xp - x1) - log_two
+            left = left + 4.0 * log_two * (x - x1) / hp * r5 * r4 / (r4 - xi) / (r4 - xi)
+            center = np.where(
+                np.abs(xi) > math.exp(-6.0),
+                -log_two
+                * (
+                    libm.log(1.0 + 4.0 * xi * r4 * (x - Xp) / hp)
+                    / libm.log(1.0 + 2.0 * xi * (xi - r4))
+                )
+                ** 2,
+                -4.0 * log_two * (x - Xp) * (x - Xp) / hp / hp,
+            )
+            right = rho2 * (x - x2) * (x - x2) / (Xp - x2) / (Xp - x2) - log_two
+            right = right - 4.0 * log_two * (x - x2) / hp * r5 * r4 / (r4 + xi) / (r4 + xi)
+            r2 = np.where(x < x1, left, np.where(x < x2, center, right))
+            return np.where(np.abs(r2) > 100.0, 0.0, libm.exp(r2))
+
+
+class RooDstD0BG(_Shape):
+    """``RooDstD0BG``: the D* - D0 background shape, zero below the threshold ``dm0``."""
+
+    inputs = ("dm", "dm0", "C", "A", "B")
+
+    def compute(self, ctx: Context) -> Any:
+        dm, dm0, C, A, B = (self.v(k, ctx) for k in self.inputs)
+        arg = dm - dm0
+        with np.errstate(all="ignore"):
+            ratio = dm / dm0
+            value = np.where(
+                arg > 0.0,
+                (1.0 - libm.exp(-arg / C)) * libm.power(ratio, A) + B * (ratio - 1.0),
+                0.0,
+            )
+        return np.where(value > 0.0, value, 0.0)
+
+
+class RooJohnson(_Shape):
+    """``RooJohnson``: the Johnson SU distribution, a Gaussian under a sinh transform."""
+
+    inputs = ("_mass", "_mu", "_lambda", "_gamma", "_delta")
+
+    def __init__(
+        self,
+        name: Any,
+        title: Any,
+        mass: Any,
+        mu: Any,
+        lam: Any,
+        gamma: Any,
+        delta: Any,
+        massThreshold: float = -1e300,
+    ) -> None:
+        super().__init__(name, title, mass, mu, lam, gamma, delta)
+        check_range(self, [self._lambda], 0.0)
+        check_range(self, [self._delta], 0.0)
+        self._massThreshold = float(massThreshold)
+
+    def compute(self, ctx: Context) -> Any:
+        mass, mu, lam, gamma, delta = (self.v(k, ctx) for k in self.inputs)
+        arg = (mass - mu) / lam
+        with np.errstate(all="ignore"):
+            expo = gamma + delta * mf.asinh(arg)
+            value = delta / np.sqrt(2.0 * math.pi) / (lam * np.sqrt(1.0 + arg * arg))
+            value = value * libm.exp(-0.5 * expo * expo)
+        return np.where(mass < self._massThreshold, 0.0, value)
+
+    def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
+        for key in self.inputs:
+            found = self.over(key, names)
+            if found:
+                return found
+        return frozenset()
+
+    def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
+        mass, mu, lam = (self.v(k, ctx) for k in ("_mass", "_mu", "_lambda"))
+        gamma, delta = self.v("_gamma", ctx), self.v("_delta", ctx)
+        if self.over("_mass", names):
+            arg_min = (self._mass.getMin(rng) - mu) / lam
+            arg_max = (self._mass.getMax(rng) - mu) / lam
+            low = gamma + delta * mf.asinh(arg_min)
+            high = gamma + delta * mf.asinh(arg_max)
+        elif self.over("_mu", names):
+            arg_min = (mass - self._mu.getMin(rng)) / lam
+            arg_max = (mass - self._mu.getMax(rng)) / lam
+            low = gamma + delta * mf.asinh(arg_min)
+            high = gamma + delta * mf.asinh(arg_max)
+        elif self.over("_lambda", names):
+            arg_min = (mass - mu) / self._lambda.getMin(rng)
+            arg_max = (mass - mu) / self._lambda.getMax(rng)
+            low = gamma + delta * mf.asinh(arg_min)
+            high = gamma + delta * mf.asinh(arg_max)
+        elif self.over("_gamma", names):
+            asinh_arg = mf.asinh((mass - mu) / lam)
+            low = self._gamma.getMin(rng) + delta * asinh_arg
+            high = self._gamma.getMax(rng) + delta * asinh_arg
+        else:
+            asinh_arg = mf.asinh((mass - mu) / lam)
+            low = gamma + self._delta.getMin(rng) * asinh_arg
+            high = gamma + self._delta.getMax(rng) * asinh_arg
+        return _erfc_difference(low, high)
+
+    def generator_code(self, names: frozenset[str]) -> int:
+        return 1 if names and names == self.over("_mass", names) else 0
+
+    def generate_event(self, code: int, rng: Any) -> dict[str, float]:
+        if code != 1:
+            raise RuntimeError("Generation in other variables not yet implemented.")
+        while True:
+            gauss = rng.Gaus(0.0, 1.0)
+            value = (
+                self._lambda.getVal()
+                * math.sinh((gauss - self._gamma.getVal()) / self._delta.getVal())
+                + self._mu.getVal()
+            )
+            if self._mass.getMin() <= value <= self._mass.getMax() and value >= self._massThreshold:
+                return {self._mass.GetName(): value}
+
+
+def _erfc_difference(low: Array, high: Array) -> Array:
+    """The standard normal's mass between the exponent values ``low`` and ``high``."""
+    low, high = (np.asarray(one, dtype=float) for one in (low, high))
+    ecmin = mf.erfc(np.abs(low / _SQRT2))
+    ecmax = mf.erfc(np.abs(high / _SQRT2))
+    found = 0.5 * np.where(
+        low * high < 0.0, 2.0 - (ecmin + ecmax), np.where(high <= 0.0, ecmax - ecmin, ecmin - ecmax)
+    )
+    found = np.where(found != 0.0, found, 1e-300)
+    return found if found.ndim else float(found)
+
+
+class RooNovosibirsk(_Shape):
+    """``RooNovosibirsk``: the Novosibirsk peak, whose tail parameter skews a Gaussian."""
+
+    inputs = ("x", "peak", "width", "tail")
+
+    def compute(self, ctx: Context) -> Any:
+        x, peak, width, tail = (self.v(k, ctx) for k in self.inputs)
+        with np.errstate(all="ignore"):
+            arg = 1.0 - (x - peak) * tail / width
+            xi = 2.3548200450309494
+            width_zero = (2.0 / xi) * mf.asinh(tail * xi * 0.5)
+            safe_zero = np.where(np.abs(tail) < 1e-7, 1.0, width_zero)
+            exponent = -0.5 / (safe_zero * safe_zero) * libm.log(arg) ** 2
+            exponent = exponent - safe_zero * safe_zero * 0.5
+            gaussian = libm.exp(-0.5 * ((x - peak) / width) ** 2)
+            value = np.where(arg < 1e-7, 0.0, libm.exp(exponent))
+        return np.where(np.abs(tail) < 1e-7, gaussian, value)
+
+    def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
+        found = self.over("x", names)
+        return found if found else self.over("peak", names)
+
+    def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
+        tail, width = self.v("tail", ctx), self.v("width", ctx)
+        if self.over("x", names):
+            low, high = self.x.getMin(rng), self.x.getMax(rng)
+            return _novosibirsk_integral(low, high, self.v("peak", ctx), width, tail, True)
+        return _novosibirsk_integral(
+            self.x.getMin(rng), self.x.getMax(rng), self.v("x", ctx), width, tail, False
+        )
+
+
+def _novosibirsk_integral(
+    low: Any, high: Any, other: Any, width: Any, tail: Any, by_peak: bool
+) -> Any:
+    """``RooNovosibirsk::analyticalIntegral``: code 1 integrating ``x``, code 2 ``peak``."""
+    sqrt2 = 1.4142135623730950
+    sqlog2 = 0.832554611157697756
+    sqlog4 = 1.17741002251547469
+    log4 = 1.38629436111989062
+    rootpiby2 = 1.2533141373155003
+    sqpibylog2 = 2.12893403886245236
+    xscale = sqrt2 * width
+    gaussian = (
+        rootpiby2 * width * (mf.erf((high - other) / xscale) - mf.erf((low - other) / xscale))
+    )
+    with np.errstate(all="ignore"):
+        if by_peak:
+            log_low = ((other - low) * tail + width) / width
+            log_high = ((other - high) * tail + width) / width
+        else:
+            log_low = ((low - other) * tail + width) / width
+            log_high = ((high - other) * tail + width) / width
+        log_low = np.where(np.asarray(log_low) < 1e-7, 1e-7, log_low)
+        log_high = np.where(np.asarray(log_high) < 1e-7, 1e-7, log_high)
+        term = mf.asinh(tail * sqlog4)
+        denominator = 2.0 * term * sqlog2
+        erf_low = (term * term - log4 * libm.log(log_low)) / denominator
+        erf_high = (term * term - log4 * libm.log(log_high)) / denominator
+        safe_tail = np.where(np.abs(tail) < 1e-7, 1.0, tail)
+        value = 0.5 / safe_tail * width * term * (mf.erf(erf_high) - mf.erf(erf_low)) * sqpibylog2
+    return np.where(np.abs(tail) < 1e-7, gaussian, value)
+
+
+class RooVoigtian(_Shape):
+    """``RooVoigtian``: a Breit-Wigner convolved with a Gaussian resolution."""
+
+    inputs = ("x", "mean", "width", "sigma")
+
+    def __init__(
+        self,
+        name: Any,
+        title: Any,
+        x: Any,
+        mean: Any,
+        width: Any,
+        sigma: Any,
+        doFast: bool = False,
+    ) -> None:
+        super().__init__(name, title, x, mean, width, sigma)
+        self._do_fast = bool(doFast)
+
+    def selectFastAlgorithm(self) -> None:
+        """Use the faster Faddeeva approximation."""
+        self._do_fast = True
+
+    def selectDefaultAlgorithm(self) -> None:
+        """Use the default, more precise Faddeeva function."""
+        self._do_fast = False
+
+    def compute(self, ctx: Context) -> Any:
+        from pyroofit.cerf import faddeeva, faddeeva_fast
+
+        x, mean, width, sigma = (self.v(k, ctx) for k in self.inputs)
+        s, w = np.abs(sigma), np.abs(width)
+        dif = x - mean
+        with np.errstate(all="ignore"):
+            c = 1.0 / (_SQRT2 * s)
+            zre, zim = np.broadcast_arrays(
+                np.asarray(c * dif, dtype=float), np.asarray(0.5 * c * w, dtype=float)
+            )
+            found = np.empty(zre.shape, dtype=np.complex128)
+            found.real, found.imag = zre, zim
+            value = faddeeva_fast(found) if self._do_fast else faddeeva(found)
+            voigt = c * np.real(value)
+            breit = 1.0 / (dif * dif + 0.25 * w * w)
+            gauss = libm.exp(-0.5 / (s * s) * dif * dif)
+            found = np.where((s == 0.0) & (w == 0.0), 1.0, voigt)
+            found = np.where((s == 0.0) & (w != 0.0), breit, found)
+            found = np.where((s != 0.0) & (w == 0.0), gauss, found)
+        return found if np.ndim(found) else float(found)
+
+
+class RooLegendre(RooAbsReal):
+    """``RooLegendre``: a product of two associated Legendre polynomials of ``ctheta``."""
+
+    def __init__(
+        self,
+        name: Any = "",
+        title: Any = "",
+        ctheta: Any = None,
+        l1: int = 1,
+        m1: int = 1,
+        l2: int = 0,
+        m2: int = 0,
+    ) -> None:
+        super().__init__(name, title)
+        if m1 < 0 or m2 < 0:
+            raise ValueError("RooLegendre: m coefficients need to be >= 0.")
+        if l1 < m1 or l2 < m2:
+            raise ValueError("RooLegendre: m coefficients need to be smaller than corresponding l.")
+        self._l1, self._m1, self._l2, self._m2 = int(l1), int(m1), int(l2), int(m2)
+        self._ctheta = self._proxy("ctheta", ref(ctheta)) if ctheta is not None else None
+
+    def compute(self, ctx: Context) -> Any:
+        if self._ctheta is None:
+            raise AttributeError("RooLegendre has no ctheta.")
+        ctheta = np.clip(np.asarray(self._ctheta.compute(ctx), dtype=float), -1.0, 1.0)
+        found: Any = np.ones_like(ctheta) if ctheta.ndim else 1.0
+        if self._l1 != 0 or self._m1 != 0:
+            found = found * _assoc_legendre(self._l1, self._m1, ctheta)
+        if self._l2 != 0 or self._m2 != 0:
+            found = found * _assoc_legendre(self._l2, self._m2, ctheta)
+        if (self._m1 + self._m2) % 2 == 1:
+            found = -found
+        return found if np.ndim(found) else float(found)
+
+    def _full_range(self, rng: Any) -> bool:
+        return (
+            abs(self._ctheta.getMin(rng) + 1.0) < 1e-8
+            and abs(self._ctheta.getMax(rng) - 1.0) < 1e-8
+        )
+
+    def analytic_names(self, names: frozenset[str], rng: Any) -> frozenset[str]:
+        name = self._ctheta.GetName()
+        if name in names and self._full_range(rng):
+            return frozenset([name])
+        return frozenset()
+
+    def analytic(self, names: frozenset[str], ctx: Context, rng: Any) -> Any:
+        l1, m1, l2, m2 = self._l1, self._m1, self._l2, self._m2
+        if m1 == m2:
+            if l1 != l2:
+                return 0.0
+            return float(math.factorial(l1 + m2)) / math.factorial(l1 - m1) * 2.0 / (2 * l1 + 1)
+        if (l1 + l2 - m1 - m2) % 2 != 0:
+            return 0.0
+        total = 0.0
+        for p1 in range(0, (l1 - m1) // 2 + 1):
+            a1 = _legendre_coefficient(p1, l1, m1)
+            for p2 in range(0, (l2 - m2) // 2 + 1):
+                a2 = _legendre_coefficient(p2, l2, m2)
+                total += (
+                    a1
+                    * a2
+                    * math.gamma((l1 + l2 - m1 - m2 - 2 * p1 - 2 * p2 + 1) / 2.0)
+                    * math.gamma((m1 + m2 + 2 * p1 + 2 * p2 + 2) / 2.0)
+                )
+        total /= math.gamma((l1 + l2 + 3) / 2.0)
+        return -total if (m1 + m2) % 2 == 1 else total
+
+    def getMaxVal(self, vars: Any = None) -> int:
+        if self._m1 == 0 and self._m2 == 0:
+            return 1
+        if self._l1 < 3 and self._l2 < 3:
+            return 1
+        return 0
+
+    def maxVal(self, code: int = 1) -> float:
+        return _legendre_max_single(self._l1, self._m1) * _legendre_max_single(self._l2, self._m2)
+
+
+def _assoc_legendre(l: int, m: int, x: Any) -> Any:
+    """``ROOT::Math::assoc_legendre(l, m, x)``, C++17's recurrence with no Condon-Shortley phase."""
+    values = np.asarray(x, dtype=float)
+    if m > l:
+        return np.full_like(values, math.nan) if values.ndim else math.nan
+    start = math.prod(range(1, 2 * m, 2)) * libm.power(1.0 - values * values, m / 2.0)
+    if l == m:
+        return start if values.ndim else float(start)
+    previous, current = start, values * (2 * m + 1) * start
+    for degree in range(m + 1, l):
+        following = (2 * degree + 1) * values * current - (degree + m) * previous
+        previous, current = current, following / (degree - m + 1)
+    return current if values.ndim else float(current)
+
+
+def _legendre_max_single(l: int, m: int) -> float:
+    """``maxSingle(l, m)``: ROOT's largest value for one Legendre polynomial it tabulates."""
+    if m == 0:
+        return 1.0
+    if l < 2:
+        return 1.0
+    return 3.0
+
+
+def _legendre_coefficient(p: int, l: int, m: int) -> float:
+    """``a(p, l, m)``: one coefficient of the Legendre product's nomial expansion."""
+    found = (
+        float(math.factorial(l + m))
+        / math.factorial(m + p)
+        / math.factorial(p)
+        / math.factorial(l - m - 2 * p)
+    )
+    found /= 2.0 ** (m + 2 * p)
+    return -found if p % 2 == 1 else found
