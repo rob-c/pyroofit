@@ -40,7 +40,10 @@ def custom_fields(classname: str, version: int) -> set[str]:
 
 
 #: Members earlier versions of a layout wrote that the current layout dropped.
-RETIRED = {("RooAbsArg", 7): frozenset({"_cacheList", "_eocache"})}
+RETIRED = {
+    ("RooAbsArg", 7): frozenset({"_cacheList", "_eocache"}),
+    ("RooAbsArg", 8): frozenset({"_eocache"}),
+}
 
 
 def declared(record: Streamed, classname: str) -> set[str] | None:

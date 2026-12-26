@@ -69,3 +69,10 @@ def test_a_rooabsarg_version_seven_allows_the_two_retired_cache_fields() -> None
     record.version = 7
     record.m.update(_cacheList=[], _eocache=None)
     members(record)
+
+
+def test_a_rooabsarg_version_eight_allows_the_last_retired_cache_field() -> None:
+    record = Streamed("RooAbsArg")
+    record.version = 8
+    record.m["_eocache"] = None
+    members(record)
