@@ -66,3 +66,11 @@ def test_a_map_like_channel_table_builds_a_simultaneous_pdf() -> None:
     b = RooGaussian("b", "b", x, mean, width)
     model = RooSimultaneous("model", "model", _Map([("A", a), ("B", b)]), index)
     assert model.getPdf("A") is a and model.getPdf("B") is b
+
+
+def test_the_factory_reads_a_class_prefix_with_one_colon_or_two() -> None:
+    for spelling in ("Gaussian:g(x[-5,5],0.,1.)", "Gaussian::g(x[-5,5],0.,1.)"):
+        w = RooWorkspace("ws", "ws")
+        w.factory(spelling)
+        assert w.pdf("g") is not None
+        assert w.pdf("g").GetName() == "g"

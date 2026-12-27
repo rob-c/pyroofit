@@ -15,7 +15,7 @@ import numpy as np
 
 from . import batchforms, kernels
 from . import mathsfuncs as mf
-from .collections import as_list
+from .collections import RooArgList, as_list
 from .formula import RooFormula
 from .messages import INFO, log
 from .real import Context, RooAbsReal
@@ -137,9 +137,18 @@ class RooPolyVar(RooAbsReal):
 class RooProduct(RooAbsReal):
     """``RooProduct``: the product of its terms."""
 
-    def __init__(self, name: Any, title: Any, terms: Any) -> None:
+    def __init__(self, name: Any, title: Any, terms: Any, *more: Any) -> None:
         super().__init__(name, title)
-        self.terms = self._list_proxy("compRSet", as_list(terms))
+        chosen = [terms, *more] if more else terms
+        self.terms = self._list_proxy("compRSet", as_list(chosen))
+
+    def components(self) -> RooArgList:
+        """``components``: the real and categorical factors, as ROOT's two proxies hold them."""
+        return RooArgList(list(self.terms))
+
+    def pdfList(self) -> RooArgList:
+        """``pdfList``: the factors, which a product of values keeps no separate list of."""
+        return self.components()
 
     def compute(self, ctx: Context) -> Any:
         return self.value(ctx)

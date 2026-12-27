@@ -134,6 +134,30 @@ def _symmetric(reader: Reader, made: Streamed) -> None:
     made.m["rows"] = [reader.numbers("d", size - at) for at in range(size)]
 
 
+def _tref(reader: Reader, made: Streamed) -> None:
+    """``TRef``: ``TObject::Streamer`` then a process id or, for a UUID reference, its string."""
+    buf = reader.buf
+    identity = reader.tobject()
+    made.m["TObject"] = identity
+    if identity["fBits"] & (1 << 5):  # TObject::kHasUUID
+        made.m["uuid"] = buf.string()
+    else:
+        made.m["pidf"] = buf.u16()
+
+
+def _objarray(reader: Reader, made: Streamed) -> None:
+    """``TObjArray``: its record version, ``TObject``, name, count and object pointers."""
+    buf = reader.buf
+    version, end = buf.header()
+    made.version = version
+    if version > 2:
+        made.m["TObject"] = reader.tobject()
+    made.m["fName"] = buf.string() if version > 1 else ""
+    count, made.m["fLowerBound"] = buf.i32(), buf.i32()
+    made.m["items"] = [reader.pointer() for _ in range(count)]
+    buf.resume(end)
+
+
 def _refused(reason: str) -> Any:
     def read(reader: Reader, made: Streamed) -> None:
         raise _errors.unsupported_error(reason)
@@ -153,6 +177,8 @@ def install() -> None:
             "TList": _collection,
             "THashList": _collection,
             "TMatrixTSym<double>": _symmetric,
+            "TRef": _tref,
+            "TObjArray": _objarray,
             "RooTreeDataStore": _refused(
                 "this dataset is stored in a TTree (RooTreeDataStore); datasets are read here "
                 "from the vector store RooFit writes by default"

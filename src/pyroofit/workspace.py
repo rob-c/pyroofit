@@ -33,7 +33,8 @@ class RooWorkspace(RooPrintable, Written):
         if isinstance(name, RooWorkspace):
             from copy import deepcopy
 
-            self.__dict__ = deepcopy(name.__dict__)
+            self.__dict__ = deepcopy(name.__dict__, {id(name): self})
+            self._adopt_workspace()
             return
         self._name = str(name)
         self._title = str(title) if isinstance(title, str) and title else str(name)
@@ -64,6 +65,20 @@ class RooWorkspace(RooPrintable, Written):
     def SetTitle(self, title: str) -> None:
         self._title = str(title)
 
+    def _adopt_workspace(self) -> None:
+        """Point every node and generic object of this copy back at this workspace."""
+        for node in self._nodes.values():
+            if hasattr(node, "setWorkspace"):
+                node.setWorkspace(self)
+        for obj in self._generic.values():
+            replace = getattr(obj, "ReplaceWS", None)
+            if callable(replace):
+                replace(self)
+
+    def useFindsWithHashLookup(self, flag: bool) -> None:
+        """Toggle ROOT's lookup strategy; this engine's dictionaries always look up by name."""
+        self._hash_lookup = bool(flag)
+
     def writeToFile(self, fileName: str, recreate: bool = True) -> bool:
         """Save native ROOT records without relying on a ROOT runtime installation."""
         from pyroofit import errors as _errors
@@ -82,6 +97,8 @@ class RooWorkspace(RooPrintable, Written):
 
     def Import(self, obj: Any, *args: Any, **kwargs: Any) -> bool:
         """``import``: a node and all it is made of, a dataset, or each of a collection."""
+        if isinstance(obj, str):
+            return self._import_file(obj, args, kwargs)
         options = commands([a for a in args if not isinstance(a, str)], kwargs)
         if hasattr(obj, "numEntries"):
             return self._import_data(obj, options)
@@ -91,10 +108,60 @@ class RooWorkspace(RooPrintable, Written):
             return self._import_generic(obj)
         return self._import_node(obj, options)
 
+    def _import_file(self, spec: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> bool:
+        """``import("filename:wsname:objname")``, each object from a workspace in a file."""
+        from . import errors as _errors
+
+        tokens = spec.split(":")
+        if len(tokens) != 3:
+            lines = "".join(f"\n\t{token}" for token in tokens)
+            log(self, ERROR, "InputArguments",
+                f"RooWorkspace({self.GetName()}) ERROR in file specification, expecting "
+                f"'filename:wsname:objname', but '{spec}' given.\n"
+                f"Tokens read are:{lines}")  # fmt: skip
+            return True
+        filename, wsname, objname = tokens
+        try:
+            from pyrootfile.container import open_file
+        except ImportError:
+            raise _errors.unsupported_error(
+                "Importing from a ROOT file needs pyrootfile; install the 'root' extra of pyroofit."
+            ) from None
+        try:
+            handle = open_file(filename)
+        except OSError:
+            log(self, ERROR, "InputArguments",
+                f"RooWorkspace({self.GetName()}) ERROR opening file {filename}")  # fmt: skip
+            return False
+        with handle:
+            try:
+                key = handle.key(wsname)
+            except KeyError:
+                key = None
+            if key is None or key.classname != "RooWorkspace":
+                log(self, ERROR, "InputArguments",
+                    f"RooWorkspace({self.GetName()}) ERROR: No object named {wsname} in file "
+                    f"{filename} or object is not a RooWorkspace")  # fmt: skip
+                return False
+            from .io.workspace import read_workspace
+
+            source = read_workspace(key.buffer(handle._source), handle.streamers())
+        warg = source.arg(objname)
+        if warg is not None:
+            return self.Import(warg, *args, **kwargs)
+        wdata = source.data(objname)
+        if wdata is not None:
+            return self.Import(wdata, *args, **kwargs)
+        log(self, ERROR, "InputArguments",
+            f"RooWorkspace({self.GetName()}) ERROR: No RooAbsArg or RooAbsData object named "
+            f"{objname} in workspace {wsname} in file {filename}")  # fmt: skip
+        return True
+
     def _import_generic(self, obj: Any) -> bool:
         """``import(TObject&)``: a copy of anything else - a ModelConfig, a histogram - by name."""
         clone = getattr(obj, "Clone", None)
-        self._generic[obj.GetName()] = clone() if callable(clone) else obj
+        made = clone() if callable(clone) else obj
+        self._generic[obj.GetName()] = made
         return False
 
     def _import_node(self, top: Any, options: Any) -> bool:
@@ -104,16 +171,58 @@ class RooWorkspace(RooPrintable, Written):
         if suffix:
             top = self._renamed_clone(top, str(suffix), None)
         elif options.get("RecycleConflictNodes", 0, False):
+            incoming = list(top._walk())
             order = self._recycling(top, silent)
             top = self._cloned(top)
+            self._take_dropped(incoming, {one.GetName() for one in top._walk()}, silent)
         else:
             beside = options.get("RenameConflictNodes")
             conflicts = self._conflicts(top)
             if conflicts and not beside:
                 return self._refuse_import(top, conflicts, silent)
             top = self._resolved(top, conflicts, options) if conflicts else self._cloned(top)
+        mapping = self._variable_mapping(top, options)
+        if mapping:
+            self._rename_variables(top, mapping)
         self._take_in(top, silent, order)
         return False
+
+    @staticmethod
+    def _variable_mapping(top: Any, options: Any) -> dict[str, str]:
+        """``RenameVariable`` and ``RenameAllVariables``: imported variables' new names."""
+        found: dict[str, str] = {}
+        single = options.args("RenameVar") or options.args("RenameVariable")
+        if single:
+            found[str(single[0])] = str(single[1])
+        suffix = options.get("RenameAllVariables")
+        except_names: Any = options.args("RenameAllVariables")[1:] or ()
+        if "RenameAllVariablesExcept" in options:
+            suffix = options.get("RenameAllVariablesExcept")
+            except_names = options.args("RenameAllVariablesExcept")[1:]
+        if suffix:
+            excluded: set[str] = set()
+            for item in except_names:
+                if isinstance(item, str):
+                    excluded.update(part for part in item.replace(",", " ").split() if part)
+                else:
+                    excluded.update(one.GetName() for one in as_list(item))
+            for node in top._walk():
+                if node.isFundamental() and node.GetName() not in excluded:
+                    found.setdefault(node.GetName(), f"{node.GetName()}_{suffix}")
+        return found
+
+    @staticmethod
+    def _rename_variables(top: Any, mapping: dict[str, str]) -> None:
+        """Give the imported fundamental nodes the names the variable map chose."""
+        for node in top._walk():
+            new = mapping.get(node.GetName())
+            if new is None:
+                continue
+            old = node.GetName()
+            if not node.getStringAttribute("origName"):
+                node.setStringAttribute("origName", old)
+            node.setAttribute(f"ORIGNAME:{old}")
+            node.SetName(new)
 
     def _conflicts(self, top: Any) -> list[str]:
         """The nodes under ``top`` - it, if it is a variable, and else those made of others -
@@ -171,6 +280,8 @@ class RooWorkspace(RooPrintable, Written):
     def _keep(self, node: Any, silent: bool) -> None:
         """One node of an imported model, the workspace's from now on."""
         node.setAttribute("SnapShot_ExtRefClone")
+        if hasattr(node, "setWorkspace"):
+            node.setWorkspace(self)
         self._nodes[node.GetName()] = node
         if hasattr(node, "formula"):
             _named_originals(node.actual)
@@ -199,6 +310,18 @@ class RooWorkspace(RooPrintable, Written):
             data = _renamed(data, beside)
             node.use_data(data)
         self._embedded[data.GetName()] = data
+
+    def _take_dropped(self, incoming: list[Any], kept_names: set[str], silent: bool) -> None:
+        """Import nodes new below a recycled conflict that the clone no longer reaches."""
+        import copy
+
+        maps = {id(node): self._nodes[node.GetName()] for node in incoming
+                if node.GetName() in self._nodes}  # fmt: skip
+        for node in incoming:
+            name = node.GetName()
+            if name in self._nodes or name in kept_names:
+                continue
+            self._take_in(copy.deepcopy(node, maps), silent, [])
 
     def _recycling(self, top: Any, silent: bool) -> list[str]:
         """The nodes of an import that uses the workspace's own where it has them, in ROOT's

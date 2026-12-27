@@ -43,6 +43,7 @@ def custom_fields(classname: str, version: int) -> set[str]:
 RETIRED = {
     ("RooAbsArg", 7): frozenset({"_cacheList", "_eocache"}),
     ("RooAbsArg", 8): frozenset({"_eocache"}),
+    ("RooStats::ModelConfig", 6): frozenset({"fRefWS", "fWSName"}),
 }
 
 

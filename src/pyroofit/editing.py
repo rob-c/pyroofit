@@ -21,12 +21,16 @@ def rename_all(
     for node in list(top._walk()):
         if node.isFundamental() or (only is not None and node.GetName() not in only):
             continue
-        new = f"{node.GetName()}_{suffix}"
+        old = node.GetName()
+        new = f"{old}_{suffix}"
         log(
             None,
             INFO,
             "ObjectHandling",
             f"RooWorkspace::import({workspace}) Resolving name conflict in "
-            f"workspace by changing name of imported node  {node.GetName()} to {new}",
+            f"workspace by changing name of imported node  {old} to {new}",
         )
+        node.setAttribute(f"ORIGNAME:{old}")
+        if not node.getStringAttribute("origName"):
+            node.setStringAttribute("origName", old)
         node.SetName(new)

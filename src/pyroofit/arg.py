@@ -190,6 +190,7 @@ class RooAbsArg(RooPrintable, Written):
         self._proxies: list[Proxy] = []
         self._attributes: set[str] = set()
         self._strings: dict[str, str] = {}
+        self._myws: Any = None
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Assign through a proxy attribute, as C++'s ``proxy = value`` does."""
@@ -203,6 +204,15 @@ class RooAbsArg(RooPrintable, Written):
         """Number this node as the latest made, and keep where it can be found while it lives."""
         self._serial = next(_SERIALS)
         _LIVE[self._serial] = self
+
+    def setWorkspace(self, ws: Any) -> None:
+        """``setWorkspace``: remember the workspace that owns this node, as a weak link."""
+        self._myws = weakref.ref(ws)
+
+    def workspace(self) -> Any:
+        """``workspace``: the workspace that last took this node in, if it is still alive."""
+        found = self.__dict__.get("_myws")
+        return None if found is None else found()
 
     # -- TObject ------------------------------------------------------------------
 

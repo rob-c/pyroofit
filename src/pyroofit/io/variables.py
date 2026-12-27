@@ -98,6 +98,16 @@ def _const_var(builder: Builder, record: Streamed) -> Any:
     return RooConstVar(name_of(record), title_of(record), float(record.get("_value")))
 
 
+def _category_label(raw: Any) -> str:
+    """A ``RooCatType``'s label: a C string held as a ``char[256]`` run."""
+    if isinstance(raw, str):
+        return raw
+    if not isinstance(raw, list):
+        return ""
+    end = raw.index(0) if 0 in raw else len(raw)
+    return bytes(int(value) & 0xFF for value in raw[:end]).decode("utf-8", "surrogateescape")
+
+
 @maker("RooCategory")
 def _category(builder: Builder, record: Streamed) -> Any:
     from ..categories import RooCategory
@@ -109,8 +119,19 @@ def _category(builder: Builder, record: Streamed) -> Any:
         )
     made = RooCategory(name_of(record), title_of(record))
     states = record.get("_stateNames") or {}
-    for label in record.get("_insertionOrder") or sorted(states, key=lambda label: states[label]):
-        made.defineType(str(label), int(states[label]))
+    types = record.get("_types")
     if states:
+        ordered = record.get("_insertionOrder") or sorted(
+            states, key=lambda label: states[label]
+        )
+        for label in ordered:
+            made.defineType(str(label), int(states[label]))
         made.setIndex(int(record.get("_currentIndex")))
+    elif isinstance(types, Streamed):
+        for item in types.get("items") or ():
+            if isinstance(item, Streamed):
+                made.defineType(_category_label(item.get("_label")), int(item.get("_value")))
+        current = record.get("_value")
+        if isinstance(current, Streamed):
+            made.setIndex(int(current.get("_value")))
     return made

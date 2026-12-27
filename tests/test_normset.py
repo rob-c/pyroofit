@@ -64,6 +64,15 @@ def test_a_variable_is_compiled_to_itself(model):
     assert Detail.compileForNormSet(model.m, model.both) is model.m
 
 
+def test_a_single_observable_is_a_normalisation_set_of_one(model):
+    made = Detail.compileForNormSet(model.gx, model.x)
+    assert made.GetName() == "gx_over_gx_Int[x]"
+    assert made.getVal() == close(0.21296566298583922)
+    from pyroofit.normset import RooNormalizedPdf
+
+    assert RooNormalizedPdf(model.gx, model.x).getVal() == close(0.21296566298583922)
+
+
 def test_redirecting_takes_the_inputs_of_the_names_given(model):
     other = RooRealVar("m", "another", 1, 0, 4)
     before = model.r.getVal()

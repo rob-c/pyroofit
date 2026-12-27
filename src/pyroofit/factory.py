@@ -28,8 +28,8 @@ __all__ = ["Factory", "split"]
 
 #: ``name[...]``: a variable with its numbers.
 VARIABLE = re.compile(r"^([A-Za-z_]\w*)\[([^\]]*)\]$")
-#: ``Class::name(args)`` or ``Class(args)``.
-CALL = re.compile(r"^([A-Za-z_$][\w:]*?)(?:::([A-Za-z_]\w*))?\((.*)\)$", re.S)
+#: ``Class::name(args)`` or ``Class(args)``, with ROOT accepting one or two colons.
+CALL = re.compile(r"^([A-Za-z_$][\w:]*?)(?::+([A-Za-z_]\w*))?\((.*)\)$", re.S)
 #: ``globCounter``: how many top-level objects have been named ``gobj<n>`` this session.
 _GLOBAL = [0]
 #: A number, as the factory reads one.

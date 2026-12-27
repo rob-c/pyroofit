@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .collections import as_list
 from .customizer import redirect_by
 from .pdf import RooAbsPdf
 from .pdfs.prodpdf import RooProdPdf
@@ -28,14 +29,15 @@ class RooNormalizedPdf(RooAbsPdf):
 
     def __init__(self, pdf: Any, observables: Any, inside: bool = False) -> None:
         self._fixed = isinstance(pdf, RooProdPdf)
-        names = frozenset(one.GetName() for one in observables)
+        items = as_list(observables)
+        names = frozenset(one.GetName() for one in items)
         label = f"{pdf.GetName()}_over_{pdf.GetName()}_Int[{','.join(sorted(names))}]"
         name, title = (pdf.GetName(), pdf.GetTitle()) if self._fixed else (label, label)
         super().__init__(name, title)
         self.numerator = self._proxy("numerator", pdf)
         self._over = names & pdf.dependents()
         #: What the density does not depend on is integrated over all the same: its width.
-        self._others = [one for one in observables if one.GetName() not in self._over]
+        self._others = [one for one in items if one.GetName() not in self._over]
         #: Whether it is a function's input, which asked for no set takes it as it is.
         self._inside = inside
 
@@ -58,7 +60,7 @@ class RooNormalizedPdf(RooAbsPdf):
 
 def compileForNormSet(arg: Any, normSet: Any) -> Any:
     """``arg`` for the observables ``normSet``: the original where there is nothing to make."""
-    observables = list(normSet)
+    observables = as_list(normSet)
     if isinstance(arg, RooAbsPdf):
         return RooNormalizedPdf(arg, observables)
     return _function(arg, observables)

@@ -18,7 +18,8 @@ def _description(context: Any, indent: str) -> str:
     if isinstance(context, SumContext):
         text = f"{indent}--- RooAddGenContext ---\n" + _pdf(context, indent)
         text += f"{indent}List of component generators\n"
-        return text + "".join(_description(part, indent + "    ") for part in context.parts)
+        parts = (part for part, _ in context.parts if part is not None)
+        return text + "".join(_description(part, indent + "    ") for part in parts)
 
     if not isinstance(context, (DirectContext, MixedContext, NumericContext)):
         return ""
