@@ -16,9 +16,12 @@ worst value seen so far plus ten times how bad it was, so MIGRAD backs away
 
 from __future__ import annotations
 
+import io
 import math
+import re
 import sys
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext, redirect_stdout
 from typing import Any
 
 import numpy as np
@@ -34,6 +37,38 @@ from ..printing import PRECISION, g
 from .discrete import fit, frozen, parameters
 
 __all__ = ["RooMinimizer", "first_step"]
+
+#: A line pyminuit2 prints for MnPrint: the level letter, the class, and the text.
+_MINUIT_PRINT = re.compile(r"^([WE]) (\S+) (.*)$")
+
+
+@contextmanager
+def _relayed_minuit() -> Iterator[None]:
+    """Turn Minuit2's raw stdout diagnostics into ROOT's stderr message lines.
+
+    pyminuit2 writes ``W <where> <text>`` and ``E <where> <text>`` on standard output;
+    ROOT's message system writes them as ``Warning in <Minuit2>: ...`` and
+    ``Error in <Minuit2>: ...`` on standard error.  Everything else the call printed is
+    passed through byte for byte, so RooFit's own verbose output keeps its shape.
+    """
+    held = io.StringIO()
+    try:
+        with redirect_stdout(held):
+            yield
+    finally:
+        _relay_minuit(held.getvalue())
+
+
+def _relay_minuit(text: str) -> None:
+    """Write ``text`` back to stdout, moving Minuit2's diagnostic lines to stderr."""
+    for line in text.splitlines(keepends=True):
+        found = _MINUIT_PRINT.match(line.rstrip("\n"))
+        if found is None:
+            sys.stdout.write(line)
+            continue
+        word = "Warning" if found[1] == "W" else "Error"
+        sys.stderr.write(f"{word} in <Minuit2>: {found[2]} {found[3]}\n")
+    sys.stdout.flush()
 
 
 def first_step(par: Any) -> float:
@@ -400,11 +435,13 @@ class RooMinimizer:
 
     def _migrad(self, minuit: Any) -> None:
         self._announce()
-        minuit.migrad(ncall=self.max_calls, iterate=1, use_simplex=False, resume=True)
+        with _relayed_minuit():
+            minuit.migrad(ncall=self.max_calls, iterate=1, use_simplex=False, resume=True)
 
     def _simplex(self, minuit: Any) -> None:
         self._announce()
-        minuit.simplex(ncall=self.max_calls)
+        with _relayed_minuit():
+            minuit.simplex(ncall=self.max_calls)
 
     def _run(self, label: str, run: Any) -> int:
         if not self.params:
@@ -457,7 +494,8 @@ class RooMinimizer:
             return self.status
         with frozen(self), quiet_arithmetic():
             self._fix_constants()
-            self.minuit.hesse(ncall=self.max_calls)
+            with _relayed_minuit():
+                self.minuit.hesse(ncall=self.max_calls)
             self._determine_hesse_status()
             self._back_propagate(minos=False)
         self.history.append(("HESSE", self.status))
@@ -512,7 +550,8 @@ class RooMinimizer:
                     f"{name} using max-calls {self.max_calls}, tolerance {g(self.eps)}"
                 )
         try:
-            self.minuit.minos(name, ncall=self.max_calls)
+            with _relayed_minuit():
+                self.minuit.minos(name, ncall=self.max_calls)
         except RuntimeError:  # iminuit refuses MINOS at an invalid minimum, as MnMinos does
             return
         error = self.minuit.merrors[name]
