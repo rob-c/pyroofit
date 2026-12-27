@@ -303,7 +303,8 @@ def _values(func: Any, ctx: dict[str, Any], nset: frozenset[str], volumes: Any) 
         announce(part, own, normalising=True)
     with copies.within(copies.copies_of(func, "plot", nset)):
         values = np.asarray(func.value(ctx, nset), dtype=np.float64)
-    return np.broadcast_to(values, (bins,)) * volumes
+    scale = func.expected(nset) if func.canBeExtended() else 1.0
+    return np.broadcast_to(values, (bins,)) * volumes * scale
 
 
 def names_of(items: Any) -> list[str]:

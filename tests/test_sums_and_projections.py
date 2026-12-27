@@ -216,6 +216,17 @@ def test_a_histogram_of_a_conditional_density_is_normalised_over_the_rest() -> N
     )
 
 
+def test_an_extended_density_histogram_is_scaled_to_its_expected_events() -> None:
+    x = RooRealVar("x", "x", 0.0, 10.0)
+    x.setBinning(RooBinning(2, [0.0, 2.5, 10.0]))
+    total = RooRealVar("total", "", 150.0)
+    extended = RooAddPdf("ext", "", RooUniform("u", "", x), total)
+    made: Any = extended.createHistogram("h", x)
+    assert list(made.values()) == pytest.approx([37.5, 112.5], rel=1e-7)
+    plain: Any = RooUniform("p", "", x).createHistogram("hp", x)
+    assert float(np.sum(plain.values())) == pytest.approx(1.0, rel=1e-7)
+
+
 def test_a_column_is_worked_out_for_the_datas_own_observables() -> None:
     made = Averaged()
     ratio = RooFormulaVar("r", "log(@0)-log(@1)", RooArgList(made.peak, made.model))
