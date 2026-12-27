@@ -130,6 +130,33 @@ class RooAddPdf(RooAbsPdf):
         found = {one.GetName(): one for one in self.leaves()}
         return RooArgSet([found[name] for name in names if name in found], "!refCoefNorm")
 
+    def fixCoefRange(self, rangeName: Any) -> None:
+        """The range the fractions refer to, whatever range the sum is normalised in."""
+        name = "" if rangeName is None else str(rangeName)
+        if name:
+            self.setStringAttribute("ref_coef_range", name)
+        else:
+            self.removeStringAttribute("ref_coef_range")
+
+    def getCoefRange(self) -> str:
+        """The range :meth:`fixCoefRange` named, or the empty string."""
+        return str(self.getStringAttribute("ref_coef_range") or "")
+
+    def selectNormalization(self, depSet: Any = None, force: bool = False) -> None:
+        """``RooAddPdf::selectNormalization``: fix the fractions to ``depSet``'s observables."""
+        if not force and len(self.getCoefNormalization()):
+            return
+        if depSet is None:
+            self.fixCoefNormalization(RooArgSet())
+            return
+        self.fixCoefNormalization(self.getObservables(depSet))
+
+    def selectNormalizationRange(self, rangeName: Any = None, force: bool = False) -> None:
+        """``RooAddPdf::selectNormalizationRange``: fix the fractions to the range named."""
+        if not force and self.getCoefRange():
+            return
+        self.fixCoefRange(rangeName)
+
     def _reference(self) -> frozenset[str]:
         """The variables the fractions are of - those fixed, or those a plot selects - or none."""
         fixed = self.getStringAttribute("ref_coef_norm")
@@ -192,11 +219,14 @@ class RooAddPdf(RooAbsPdf):
     def value(self, ctx: Context, nset: Any = None, rng: Any = None) -> Any:
         """The sum - its coefficients those of the full range, then normalised within ``rng``."""
         nset = frozenset(nset or ()) or self._reference()
-        coefs = self._ranged(ctx, nset, rng)
+        target = self._norm_range if rng is None else rng
+        coefs = self._ranged(ctx, nset, target)
         total: Any = 0.0
         for index, (coef, pdf) in enumerate(zip(coefs, self.pdfs, strict=False)):
             if active(pdf):
-                total = _added(total, coef, pdf.value(ctx, nset, rng), self._uniform(index, nset))
+                total = _added(
+                    total, coef, pdf.value(ctx, nset, target or ""), self._uniform(index, nset)
+                )
         return total
 
     def _ranged(self, ctx: Context, nset: frozenset[str], rng: Any) -> list[Any]:
@@ -206,12 +236,25 @@ class RooAddPdf(RooAbsPdf):
         each is multiplied by its component's share of ``rng`` (:meth:`_shares`),
         the products divided by their sum, and each component normalised over
         ``rng`` - the same density as normalising the full-range sum, but
-        rounded as RooFit rounds it, which a fit's last steps depend on.
+        rounded as RooFit rounds it, which a fit's last steps depend on. When
+        :meth:`fixCoefRange` names the reference range, that range takes the
+        place of the default one, so an identical reference and target range
+        asks for no projection at all.
         """
         coefs = self._shared_out(self.coefficients(ctx, nset), ctx, nset)
-        if not rng or not nset:
+        if not nset:
             return coefs
-        coefs = [c * share for c, share in zip(coefs, self._shares(ctx, nset, rng), strict=False)]
+        target = str(rng) if rng else ""
+        reference = self.getCoefRange()
+        if target == reference:
+            return coefs
+        placed = self._reference() or nset
+        upper = self._shares(ctx, placed, target) if target else [1.0] * len(self.pdfs)
+        lower = self._shares(ctx, placed, reference) if reference else [1.0] * len(self.pdfs)
+        coefs = [
+            coef * high / low
+            for coef, high, low in zip(coefs, upper, lower, strict=False)
+        ]
         projected: Any = 0.0
         for coef in coefs:
             projected = projected + coef
@@ -271,11 +314,12 @@ class RooAddPdf(RooAbsPdf):
     ) -> Any:
         """A projection of the sum: what a curve draws of it, so only the terms selected."""
         nset = frozenset(nset or ())
-        coefs = self._ranged(ctx, nset, norm_rng)
+        target = self._norm_range if norm_rng is None else norm_rng
+        coefs = self._ranged(ctx, nset, target)
         total: Any = 0.0
         for index, (coef, pdf) in enumerate(zip(coefs, self.pdfs, strict=False)):
             if active(pdf):
-                part = pdf.fraction(names, ctx, nset, rng, norm_rng)
+                part = pdf.fraction(names, ctx, nset, rng, target or "")
                 total = total + part * coef / self._uniform(index, nset - names)
         return total
 

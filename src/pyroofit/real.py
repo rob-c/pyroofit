@@ -341,6 +341,32 @@ class RooAbsReal(RooAbsArg):
 
         return NormalisedOver(self, nset, norm_rng).integrate(names, ctx, rng)
 
+    def selectNormalization(self, depSet: Any = None, force: bool = False) -> None:
+        """``RooAbsReal::selectNormalization``: a no-op for anything but a sum."""
+        return None
+
+    def selectNormalizationRange(self, rangeName: Any = None, force: bool = False) -> None:
+        """``RooAbsReal::selectNormalizationRange``: a no-op on the base."""
+        return None
+
+    def fixAddCoefNormalization(self, addNormSet: Any = None, force: bool = True) -> None:
+        """``RooAbsReal::fixAddCoefNormalization``: fix every sum's coefficient set."""
+        from .pdf import RooAbsPdf
+
+        given = addNormSet if addNormSet is not None and len(as_list(addNormSet)) else None
+        for node in self.getComponents():
+            if isinstance(node, RooAbsPdf):
+                node.selectNormalization(given, force)
+
+    def fixAddCoefRange(self, rangeName: Any = None, force: bool = True) -> None:
+        """``RooAbsReal::fixAddCoefRange``: fix the coefficient range of every sum under this."""
+        from .pdf import RooAbsPdf
+
+        name = None if not rangeName else str(rangeName)
+        for node in self.getComponents():
+            if isinstance(node, RooAbsPdf):
+                node.selectNormalizationRange(name, force)
+
     def isBinnedDistribution(self, obs: Any = None) -> bool:
         """Whether the value is a histogram's in the variables ``obs``: not, for most functions."""
         return False

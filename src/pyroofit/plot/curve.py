@@ -147,13 +147,74 @@ class RooCurve(GraphAccess, Graph):
     def ClassName(self) -> str:
         return "RooCurve"
 
-    def interpolate(self, x: Any) -> Any:
+    def findPoint(self, value: float, tolerance: float = 1e-10) -> int:
+        """``RooCurve::findPoint``: the nearest point to ``value``, or -1 past ``tolerance``."""
+        delta = float("inf")
+        best = -1
+        for index, x in enumerate(self.x):
+            distance = abs(float(value) - float(x))
+            if distance < delta:
+                delta = distance
+                best = index
+        return best if delta < tolerance else -1
+
+    def interpolate(self, x: Any, tolerance: float = 1e-10) -> Any:
         """``RooCurve::interpolate``: the curve's height at ``x``, linearly between its points."""
-        return np.interp(x, self.x, self.y)
+        if np.ndim(x) != 0:
+            return np.interp(x, self.x, self.y)
+        wanted = float(x)
+        best = self.findPoint(wanted, 1e10)
+        px, py = float(self.x[best]), float(self.y[best])
+        if abs(px - wanted) < tolerance:
+            return py
+        if px < wanted:
+            if best == len(self.x) - 1:
+                return py
+            ox, oy = float(self.x[best + 1]), float(self.y[best + 1])
+            if ox == px:
+                return py
+            return py + (oy - py) * (wanted - px) / (ox - px)
+        if best == 0:
+            return py
+        ox, oy = float(self.x[best - 1]), float(self.y[best - 1])
+        if ox == px:
+            return py
+        return oy + (py - oy) * (wanted - ox) / (px - ox)
 
     def Eval(self, x: float) -> float:
         """``TGraph::Eval``: the height at ``x``, linearly between the points."""
         return float(self.interpolate(x))
+
+    def isIdentical(self, other: Any, tol: float = 1e-6, verbose: bool = True) -> bool:
+        """``RooCurve::isIdentical``: whether ``other`` follows this curve within ``tol``."""
+        n = min(len(self.x), len(other.x))
+        ymin, ymax = 1e30, -1e30
+        for i in range(n):
+            y = float(self.y[i])
+            ymin = min(ymin, y)
+            ymax = max(ymax, y)
+        yrange = ymax - ymin
+        ret = True
+        for i in range(2, n - 2):
+            ytest = float(self.interpolate(float(other.x[i]), 1e-10))
+            with np.errstate(divide="ignore", invalid="ignore"):
+                rdy = float(np.abs(ytest - float(other.y[i])) / yrange)
+            if not rdy > tol:
+                continue
+            ret = False
+            if not verbose:
+                continue
+            nearest = other.findPoint(float(self.x[i]), 1e10)
+            print(
+                f"RooCurve::isIdentical[{i:3d}] Y tolerance exceeded "
+                f"({rdy:10.5g}>{tol:.5g}),"
+                f"  x,y=({float(self.x[i]):10.5g},{float(self.y[i]):10.5g})"
+                f"\tref: y={float(other.interpolate(float(self.x[i]), 1e-15)):10.5g}."
+                f" [Nearest point from ref: j={nearest}"
+                f"\tx,y=({float(other.x[nearest]):10.5g},{float(other.y[nearest]):10.5g}) ]"
+                f"\trange={yrange:.5g}"
+            )
+        return ret
 
     def GetPoint(self, i: int, x: Any = None, y: Any = None) -> int:
         """``TGraph::GetPoint(i, x, y)``: the ``i``-th point into the two variables the caller

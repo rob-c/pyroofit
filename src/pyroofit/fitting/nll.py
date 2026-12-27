@@ -130,6 +130,7 @@ class RooNLLVar(RooAbsReal):
         self._copies = copies
         self._announced = False
         self._trace = IntegralTrace(pdf, self.nset, self.rng)
+        self._attach_normalisation_integrals()
         #: ``applyWeightSquared``: each event counts with its weight squared, for SumW2Error.
         self._weight_squared = False
         #: The sum's own name, once :meth:`wrap` has given the likelihood its wrapper's.
@@ -159,6 +160,26 @@ class RooNLLVar(RooAbsReal):
             if (node.integrated_names() | integrand.dependents()) & self.nset:
                 continue
             register(node, self.nset, node.compiled_constant(nset_vars, self.rng))
+
+    def _attach_normalisation_integrals(self) -> None:
+        """Put the component normalisation integrals a ranged sum builds in the likelihood's tree.
+
+        RooFit's ranged likelihood normalises each component of a sum in the fit range, and
+        the integral objects it makes for that are servers of its graph, so a walk of the
+        likelihood finds one per component.
+        """
+        from ..pdf import RooAbsPdf
+
+        if not self.rng or not hasattr(self.pdf, "pdfs"):
+            return
+        for index, component in enumerate(self.pdf.pdfs):
+            if not isinstance(component, RooAbsPdf):
+                continue
+            names = component.getObservables(self.data)
+            if not len(names):
+                continue
+            integral = component.createIntegral(names, str(self.rng))
+            self._proxy(f"norm_integral_{index}", integral, shape=True)
 
     def wrap(self) -> None:
         """Be the ``RooEvaluatorWrapper`` ROOT's ``createNLL`` hands out round this sum: it is

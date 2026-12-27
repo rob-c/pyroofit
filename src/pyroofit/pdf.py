@@ -161,7 +161,8 @@ class RooAbsPdf(RooAbsReal):
         names = frozenset(nset) & self.dependents()
         if not names:  # "Unit Normalization": none of the set is the density's
             return 1.0
-        rng = rng or self._norm_range
+        if rng is None:
+            rng = self._norm_range
         with evaluating(ctx):  # a range with a column for an end is one per event
             key = integral_key(self, names, ctx, rng)
             cached = self.__dict__.get("_norm_cache")

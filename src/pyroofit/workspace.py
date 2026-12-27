@@ -30,6 +30,11 @@ class RooWorkspace(RooPrintable, Written):
     """A workspace: nodes by name, datasets, named sets, snapshots."""
 
     def __init__(self, name: Any = "", title: Any = "", *args: Any) -> None:
+        if isinstance(name, RooWorkspace):
+            from copy import deepcopy
+
+            self.__dict__ = deepcopy(name.__dict__)
+            return
         self._name = str(name)
         self._title = str(title) if isinstance(title, str) and title else str(name)
         self._nodes: dict[str, Any] = {}

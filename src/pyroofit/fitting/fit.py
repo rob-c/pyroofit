@@ -200,6 +200,9 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
     rng = _range(options)
     split_range = bool(options.get("SplitRange", 0, False))
     _fit_range_attributes(pdf, data, rng, split_range)
+    add_coef_range = options.get("SumCoefRange", 0, "")
+    if add_coef_range:
+        pdf.fixAddCoefRange(str(add_coef_range), False)
     conditional = {one.GetName() for one in as_list(options.get("ConditionalObservables", 0, ()))}
     observables = [one for one in pdf.getObservables(data) if one.GetName() not in conditional]
     normalized = _normalized_name(pdf, observables, rng)
