@@ -30,6 +30,7 @@ class RooAbsCategory(RooAbsReal):
     def __init__(self, name: Any = "", title: Any = "") -> None:
         super().__init__(name, title)
         self._states: dict[str, int] = {}
+        self._insertion_order: list[str] = []
         self._index = 0
 
     def isCategory(self) -> bool:
@@ -75,6 +76,7 @@ class RooAbsCategory(RooAbsReal):
     def _add_state(self, label: str, number: int) -> None:
         """A state, unchecked: a multi-category's ``{a;b}`` has the semicolons users may not."""
         self._states[label] = number
+        self._insertion_order.append(label)
         if len(self._states) == 1:
             self._index = number
 
@@ -116,13 +118,19 @@ class RooAbsCategory(RooAbsReal):
 
     numTypes = size
 
+    def _ordered_states(self) -> list[State]:
+        return [State(label, number) for label, number in sorted(self._states.items())]
+
     def __iter__(self) -> Any:
         """Each state, by label - in the order of ROOT's map of them, its labels sorted."""
-        return iter([State(label, number) for label, number in sorted(self._states.items())])
+        return iter(self._ordered_states())
 
-    def begin(self) -> Any:
-        """``begin()``: an iterator's first state - whose ``first`` is its label."""
-        return next(iter(self))
+    def begin(self) -> _CategoryIterator:
+        """``begin()``: the iterator at the first state, which ``std::next`` can step."""
+        return _CategoryIterator(self._ordered_states(), 0)
+
+    def end(self) -> _CategoryIterator:
+        return _CategoryIterator(self._ordered_states(), len(self._states))
 
     def __len__(self) -> int:
         return len(self._states)
@@ -138,6 +146,10 @@ class RooAbsCategory(RooAbsReal):
         return self.lookupName(self._index)
 
     getCurrentLabel = getLabel
+
+    def label(self) -> str:
+        """``RooAbsCategory::label``: the label of the current state."""
+        return self.getLabel()
 
     def compute(self, ctx: Context) -> Any:
         return ctx.get(self._name, float(self._index))
@@ -190,11 +202,54 @@ class State(tuple):  # type: ignore[type-arg]
         return int(self[1])
 
 
+class _CategoryIterator:
+    """An iterator over a category's states that C++'s ``std::next(it)`` can step."""
+
+    __slots__ = ("_items", "at")
+
+    def __init__(self, items: list[State], at: int = 0) -> None:
+        self._items = items
+        self.at = at
+
+    def __iter__(self) -> _CategoryIterator:
+        return self
+
+    def __next__(self) -> State:
+        if self.at >= len(self._items):
+            raise StopIteration
+        found = self._items[self.at]
+        self.at += 1
+        return found
+
+    def __add__(self, count: Any) -> _CategoryIterator:
+        return _CategoryIterator(self._items, self.at + int(count))
+
+    def __sub__(self, count: Any) -> _CategoryIterator | int:
+        if isinstance(count, _CategoryIterator):
+            return self.at - count.at
+        return _CategoryIterator(self._items, self.at - int(count))
+
+    def __getitem__(self, index: int) -> State:
+        return self._items[self.at + int(index)]
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, _CategoryIterator):
+            return self.at == other.at and self._items == other._items
+        return NotImplemented
+
+    def __getattr__(self, name: str) -> Any:
+        if name in ("first", "second"):
+            return getattr(self._items[self.at], name)
+        raise AttributeError(name)
+
+
 class RooCategory(RooAbsCategory):
     """A category a macro sets: ``setLabel``, ``setIndex``, and a dataset's column of them."""
 
     def __init__(self, name: Any = "", title: Any = "", states: Any = None) -> None:
         super().__init__(name, title)
+        if name == "" and title == "":
+            self._index = INVALID_INDEX
         #: The named ranges - sets of labels - shared with every copy, as RooFit shares them.
         self._ranges: dict[str, list[str]] = {}
         pairs = states.items() if isinstance(states, dict) else (states or [])
@@ -242,25 +297,83 @@ class RooCategory(RooAbsCategory):
         return False
 
     def __setitem__(self, label: str, index: int) -> None:
-        self.defineType(label, index)
+        """``operator[](label) = index``: define the state if needed, then assign its index."""
+        label = str(label)
+        if label not in self._states:
+            self._insertion_order.append(label)
+            self._states[label] = self._next()
+        self._states[label] = int(index)
 
     def __getitem__(self, label: str) -> int:
+        """``operator[](label)``: define a missing state with the next available index."""
+        label = str(label)
+        if label not in self._states:
+            self._insertion_order.append(label)
+            self._states[label] = self._next()
         return self._states[label]
+
+    def getIndex(self) -> int:
+        """``RooCategory::evaluate``: the active index, else the first state's index."""
+        if self.hasIndex(self._index):
+            return self._index
+        if not self._insertion_order:
+            return INVALID_INDEX
+        return self._states.get(self._insertion_order[0], INVALID_INDEX)
+
+    getCurrentIndex = getIndex
+
+    def getLabel(self) -> str:
+        return self.lookupName(self.getIndex())
+
+    getCurrentLabel = getLabel
 
     def setConstant(self, value: bool = True) -> None:
         self.setAttribute("Constant", bool(value))
 
-    def setRange(self, name: str, labels: str) -> None:
-        self._ranges[str(name)] = [one for one in str(labels).split(",") if one]
+    def setRange(self, name: str, labels: Any) -> None:
+        self.clearRange(name, True)
+        self.addToRange(name, labels)
 
-    def addToRange(self, name: str, labels: str) -> None:
-        self._ranges.setdefault(str(name), []).extend(one for one in str(labels).split(",") if one)
+    def addToRange(self, name: str, labels: Any) -> None:
+        if isinstance(labels, int):
+            label = self.lookupName(labels)
+            if not label:
+                return
+            labels = label
+        self._ranges.setdefault(str(name), []).extend(
+            one for one in str(labels).split(",") if one
+        )
+
+    def clearRange(self, name: str, silent: bool = False) -> None:
+        if str(name) not in self._ranges:
+            if not silent:
+                log(
+                    self,
+                    ERROR,
+                    "InputArguments",
+                    f"RooCategory::clearRange({self.GetName()}) ERROR: "
+                    "must specify valid range name",
+                )
+            return
+        del self._ranges[str(name)]
 
     def range_indices(self, name: str) -> list[int]:
-        return [self.lookupIndex(label) for label in self._ranges.get(str(name), [])]
+        found: list[int] = []
+        for one in self._ranges.get(str(name), []):
+            found.append(int(one) if isinstance(one, int) else self.lookupIndex(one))
+        return found
+
+    def isStateInRange(self, rangeName: Any, state: Any) -> bool:
+        if not rangeName or not self._ranges:
+            return True
+        if str(rangeName) not in self._ranges:
+            return False
+        if isinstance(state, str):
+            return self.lookupIndex(state) in self.range_indices(str(rangeName))
+        return int(state) in self.range_indices(str(rangeName))
 
     def inRange(self, name: str) -> bool:
-        return self.getLabel() in self._ranges.get(str(name), [self.getLabel()])
+        return self.isStateInRange(name, self.getIndex())
 
     def hasRange(self, name: Any) -> bool:
         return not name or str(name) in self._ranges
@@ -287,6 +400,7 @@ class RooCategory(RooAbsCategory):
 
     def _copy_state(self, other: Any) -> None:
         self._states = dict(other._states)
+        self._insertion_order = list(other._insertion_order)
 
 
 class _Derived(RooAbsCategory):

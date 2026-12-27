@@ -167,3 +167,22 @@ def test_a_hand_written_model_evaluates_integrated_and_generates() -> None:
     assert np.all((data.column("mean") > -10.0) & (data.column("mean") < 10.0))
     only_mean = pdf.generate(RooArgSet(mean), 3)
     assert only_mean.numEntries() == 3
+
+
+def test_named_category_and_template_proxies_stand_for_their_argument() -> None:
+    from pyroofit.arg import RooCategoryProxy, RooTemplateProxy
+    from pyroofit.categories import RooCategory
+
+    owner = RooAbsPdf("owner", "owner")
+    cat = RooCategory("cat", "cat")
+    cat.defineType("A", 1)
+    cat.defineType("B", 2)
+    holder = RooCategoryProxy("cat", "Stores categories", owner, cat)
+    owner.cat = holder
+    assert owner.servers() == [cat]
+    owner.cat = 2
+    assert (holder == 2, holder.label()) == (True, "B")
+    owner.cat = "A"
+    assert (holder == 1, holder.label()) == (True, "A")
+    assert RooTemplateProxy[int] is RooTemplateProxy
+    assert RooCategoryProxy[int] is RooCategoryProxy

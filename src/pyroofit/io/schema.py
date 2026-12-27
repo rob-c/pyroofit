@@ -11,7 +11,8 @@ from .stream import Streamed
 
 #: These classes stream their wire fields by hand instead of their declared members.
 CUSTOM_LIMITS = {"RooRealVar": 10, "RooAbsBinning": 2, "RooLinkedList": 3,
-                 "RooRefArray": 1, "RooWorkspace::CodeRepo": 2, "TList": 5, "THashList": 5}
+                 "RooRefArray": 1, "RooWorkspace::CodeRepo": 2, "TList": 5, "THashList": 5,
+                 "RooCategory": 3}
 
 
 def real_fields(version: int) -> set[str]:
@@ -32,6 +33,10 @@ def custom_fields(classname: str, version: int) -> set[str]:
         return {"items", "options"} | ({"TObject", "fName"} if version > 3 else set())
     if classname == "RooLinkedList":
         return {"TObject", "items"} | ({"_name"} if 1 < version < 4 else set())
+    if classname == "RooCategory":
+        if version <= 2:
+            return {"RooAbsCategoryLValue", "RooCategorySharedProperties"}
+        return {"RooAbsCategoryLValue", "_rangesPointerForIO"}
     return {
         "RooAbsBinning": {"TNamed", "RooPrintable"},
         "RooRefArray": {"TObject", "fName", "fLowerBound", "pid", "uids"},
@@ -45,6 +50,8 @@ RETIRED = {
     ("RooAbsArg", 7): frozenset({"_cacheList", "_eocache"}),
     ("RooAbsArg", 8): frozenset({"_eocache"}),
     ("RooAbsCategory", 1): frozenset({"_types", "_value"}),
+    ("RooAbsCategory", 2): frozenset({"_types", "_value"}),
+    ("RooAbsCategory", 3): frozenset({"_treeVar"}),
     ("RooAbsPdf", 4): frozenset({"_normMgr"}),
     ("RooConstVar", 1): frozenset({"_value"}),
     ("RooDataHist", 4): frozenset({"_curSumW2", "_curVolume", "_curWeight", "_curWgtErrHi",
@@ -55,6 +62,12 @@ RETIRED = {
     ("RooSimultaneous", 2): frozenset({"_partIntMgr"}),
     ("RooVectorDataStore", 2): frozenset({"_curWgt", "_curWgtErr", "_curWgtErrHi", "_curWgtErrLo",
                                              "_nCat", "_nEntries", "_nReal", "_nRealF"}),
+    ("RooVectorDataStore", 3): frozenset({"_curWgt", "_curWgtErr", "_curWgtErrHi", "_curWgtErrLo",
+                                             "_nCat", "_nEntries", "_nReal", "_nRealF",
+                                             "_weights"}),
+    ("RooVectorDataStore", 4): frozenset({"_curWgt", "_curWgtErr", "_curWgtErrHi", "_curWgtErrLo",
+                                             "_weights"}),
+    ("RooVectorDataStore", 5): frozenset({"_weights"}),
     ("ParamHistFunc", 5): frozenset({"_binMap", "_normIntMgr", "_ownedList"}),
     ("RooStats::ModelConfig", 4): frozenset({"fRefWS", "fWSName"}),
     ("RooStats::ModelConfig", 6): frozenset({"fRefWS", "fWSName"}),

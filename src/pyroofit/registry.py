@@ -14,7 +14,7 @@ __all__ = ["MODULES", "classes", "find"]
 
 #: Each module of the engine, and the names of ROOT's classes it defines.
 MODULES = {
-    "arg": ["RooAbsArg", "RooRealProxy"],
+    "arg": ["RooAbsArg", "RooCategoryProxy", "RooRealProxy", "RooTemplateProxy"],
     "binding": ["RooRealBinding"],
     "binning": ["RooAbsBinning", "RooBinning", "RooRangeBinning", "RooUniformBinning"],
     "categories": [

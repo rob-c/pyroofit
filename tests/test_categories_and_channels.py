@@ -155,3 +155,52 @@ def test_a_workspace_prints_its_data_its_sets_and_its_snapshots(capsys: Any) -> 
         "named sets\n----------\nobs:(x)\n",
     ):
         assert section in printed
+
+
+def test_the_bracket_operator_defines_states_and_sets_the_first_states_index() -> None:
+    cat = RooCategory()
+    cat["0Lep"] = 1
+    cat["1Lep"] = 2
+    assert (cat.getCurrentIndex(), cat.getCurrentLabel()) == (1, "0Lep")
+    assert cat["2Lep"] == 3
+    assert cat.states() == {"0Lep": 1, "1Lep": 2, "2Lep": 3}
+    other = RooCategory()
+    other["test1"] = 1
+    other["test2"] = 2
+    assert (other.getCurrentIndex(), other.getCurrentLabel()) == (1, "test1")
+
+
+def test_a_categorys_iterator_steps_through_the_states() -> None:
+    cat = RooCategory("c", "c", {"a": 0, "b": 1, "c": 2})
+    stepped = cat.begin() + 1
+    assert (stepped.first, stepped.second) == ("b", 1)
+    assert list(cat.begin()) == [("a", 0), ("b", 1), ("c", 2)]
+    assert (cat.begin() + 1) - cat.begin() == 1
+    assert (cat.begin() + 2) - 1 == cat.begin() + 1
+    assert cat.end() - cat.begin() == 3
+    assert cat.begin()[2].first == "c"
+    with pytest.raises(AttributeError):
+        _ = cat.begin().missing
+
+
+def test_a_categorys_ranges_are_added_by_label_or_index_and_cleared() -> None:
+    cat = RooCategory("c", "c", {"one": 0, "two": 1, "three": 2, "four": 3})
+    cat.addToRange("odds", "one,three")
+    cat.addToRange("evens", 1)
+    cat.addToRange("evens", "four")
+    assert cat.range_indices("odds") == [0, 2]
+    assert cat.range_indices("evens") == [1, 3]
+    assert cat.isStateInRange("evens", "four")
+    assert cat.isStateInRange("evens", 1)
+    assert not cat.isStateInRange("evens", "one")
+    assert cat.hasRange("odds") and cat.hasRange("") and not cat.hasRange("none")
+    cat.setIndex(0)
+    assert cat.inRange("odds")
+    cat.setRange("odds", "two")
+    assert cat.range_indices("odds") == [1]
+    cat.clearRange("odds")
+    assert not cat.hasRange("odds")
+    cat.clearRange("missing", True)
+    cat.addToRange("empty", 99)
+    assert cat.range_indices("empty") == []
+    assert cat.label() == "one"

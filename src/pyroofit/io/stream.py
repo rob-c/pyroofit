@@ -38,6 +38,21 @@ NAMED = {"char": "b", "short": "h", "int": "i", "long": "q", "float": "f", "doub
          "unsigned char": "B", "unsigned short": "H", "unsigned int": "I", "unsigned long": "Q",
          "Long64_t": "q", "ULong64_t": "Q", "bool": "?", "Int_t": "i", "Double_t": "d",
          "UInt_t": "I", "Bool_t": "?", "Float_t": "f", "long long": "q"}  # fmt: skip
+#: The STL container heads written with a container's own version header.
+_CONTAINERS = frozenset(
+    (
+        "vector",
+        "list",
+        "deque",
+        "set",
+        "unordered_set",
+        "multiset",
+        "map",
+        "unordered_map",
+        "multimap",
+    )
+)
+
 #: A reader by hand, for a class whose streamer RooFit writes itself: ``(reader, class)``.
 CUSTOM: dict[str, Callable[[Reader, Any], Any]] = {}
 
@@ -131,6 +146,11 @@ class Reader:
             name = str(buf.refs.get(tag & ~CLASS_MASK, ""))
             if not name:
                 raise _errors.format_error(f"a class reference at {start} points nowhere")
+        head, _args = _template(_clean(name))
+        if head in _CONTAINERS:
+            found = self.container(name)
+            buf.refs[start + MAP_OFFSET] = found
+            return found
         made = Streamed(name)
         buf.refs[start + MAP_OFFSET] = made  # before its members: they may point back at it
         self.fill(made, name)
@@ -219,20 +239,23 @@ class Reader:
             return text
         head, args = _template(text)
         version, end = self.buf.header()
-        if version & MEMBER_WISE and args[0].startswith("pair<"):
-            found: Any = self._fieldwise(*_template(args[0])[1])
-        elif head in ("vector", "list", "deque", "set", "unordered_set", "multiset"):
-            if version & MEMBER_WISE:
-                found = self._fieldwise_elements(args[0], version)
-            else:
-                found = self._elements(args[0], self.buf.u32(), version)
-        elif head in ("map", "unordered_map", "multimap"):
-            found = self._mapping(args[0], args[1], version)
-        else:
-            raise _errors.unsupported_error(f"a member of type {typename} is not a container "
-                                          "this reader of RooFit's objects decodes")  # fmt: skip
+        found = self._container_body(head, args, version)
         self.buf.resume(end)
         return found
+
+    def _container_body(self, head: str, args: list[str], version: int) -> Any:
+        """The elements of one container whose version word has already been read."""
+        if version & MEMBER_WISE and args[0].startswith("pair<"):
+            return self._fieldwise(*_template(args[0])[1])
+        if head in ("vector", "list", "deque", "set", "unordered_set", "multiset"):
+            if version & MEMBER_WISE:
+                return self._fieldwise_elements(args[0], version)
+            return self._elements(args[0], self.buf.u32(), version)
+        if head in ("map", "unordered_map", "multimap"):
+            return self._mapping(args[0], args[1], version)
+        raise _errors.unsupported_error(
+            f"a member of type {head} is not a container this reader of RooFit's objects decodes"
+        )
 
     def _fieldwise_elements(self, item: str, version: int) -> list[Any]:
         """A member-wise vector of ``RooCatType``: its values, one int column per element.
@@ -275,6 +298,9 @@ class Reader:
             return self.buf.string()
         if item.endswith("*"):
             return self.pointer()
+        head, _args = _template(_clean(item))
+        if head in _CONTAINERS:
+            return self.container(item)
         return self.object(item)
 
     def _mapping(self, key: str, value: str, version: int) -> dict[Any, Any]:
@@ -302,6 +328,12 @@ class Reader:
         if item in ("string", "TString"):
             _version, end = self.buf.header()
             found = [self.buf.string() for _ in range(count)]
+            self.buf.resume(end)
+            return found
+        head, args = _template(_clean(item))
+        if head in _CONTAINERS:
+            version, end = self.buf.header()
+            found = [self._container_body(head, args, version) for _ in range(count)]
             self.buf.resume(end)
             return found
         return [self._one(item) for _ in range(count)]

@@ -109,6 +109,27 @@ def _real_var(reader: Reader, made: Streamed) -> None:
     buf.resume(end)
 
 
+def _category(reader: Reader, made: Streamed) -> None:
+    """``RooCategory::Streamer``: its base, then ranges by version.
+
+    Version 1 holds a pointer to ``RooCategorySharedProperties``, version 2 holds
+    the properties inline, and version 3 keeps the range map in its class buffer.
+    """
+    buf = reader.buf
+    version, end = buf.header()
+    made.version = version
+    if version <= 2:
+        made.m["RooAbsCategoryLValue"] = reader.fill(
+            base("RooAbsCategoryLValue"), "RooAbsCategoryLValue"
+        )
+        made.m["RooCategorySharedProperties"] = (
+            reader.pointer() if version == 1 else reader.object("RooCategorySharedProperties")
+        )
+    else:
+        reader.members(made, "RooCategory")
+    buf.resume(end)
+
+
 def _collection(reader: Reader, made: Streamed) -> None:
     """``TList`` and ``THashList``: a record, a ``TObject``, a name, then each object and its
     option."""
@@ -174,6 +195,7 @@ def install() -> None:
             "RooLinkedList": _linked_list,
             "RooAbsBinning": _abs_binning,
             "RooRealVar": _real_var,
+            "RooCategory": _category,
             "TList": _collection,
             "THashList": _collection,
             "TMatrixTSym<double>": _symmetric,

@@ -7,6 +7,7 @@ value, error and constness are members and attributes like any other.
 
 from __future__ import annotations
 
+import weakref
 from typing import Any
 
 from pyroofit import errors as _errors
@@ -108,30 +109,97 @@ def _category_label(raw: Any) -> str:
     return bytes(int(value) & 0xFF for value in raw[:end]).decode("utf-8", "surrogateescape")
 
 
+class _RangeMap(dict[str, list[str]]):
+    """A category's named state ranges, shared by every category read from one file."""
+
+
+#: The live shared maps, by their legacy UUID or category name.
+_RANGES: weakref.WeakValueDictionary[tuple[Any, ...], _RangeMap] = weakref.WeakValueDictionary()
+
+
+def _legacy_key(props: Streamed) -> tuple[Any, ...] | None:
+    shared = props.get("RooSharedProperties")
+    identity = shared.get("_uuid") if isinstance(shared, Streamed) else None
+    if not isinstance(identity, Streamed):
+        return None
+    fields = tuple(
+        tuple(value) if isinstance(value, list) else value for value in identity.m.values()
+    )
+    return None if not any(fields) else ("uuid", fields)
+
+
+def _legacy_ranges(props: Streamed) -> _RangeMap:
+    alt = props.get("_altRanges")
+    found = _RangeMap()
+    if not isinstance(alt, Streamed):
+        return found
+    for item in alt.get("items") or ():
+        if isinstance(item, Streamed):
+            found[str(item.get("fName") or "")] = [
+                _category_label(one.get("_label"))
+                for one in item.get("items") or ()
+                if isinstance(one, Streamed)
+            ]
+    return found
+
+
+def _legacy_shared(props: Streamed) -> _RangeMap:
+    key = _legacy_key(props)
+    if key is None:
+        return _RangeMap()
+    existing = _RANGES.get(key)
+    if existing is not None:
+        return existing
+    found = _RangeMap(_legacy_ranges(props))
+    _RANGES[key] = found
+    return found
+
+
+def _index_ranges(made: Any, raw: Any) -> _RangeMap:
+    found = _RangeMap()
+    if isinstance(raw, dict):
+        for name, numbers in raw.items():
+            found[str(name)] = [made.lookupName(int(number)) for number in numbers or ()]
+    return found
+
+
+def _named_shared(name: str, ranges: _RangeMap) -> _RangeMap:
+    key = ("name", name)
+    existing = _RANGES.get(key)
+    if existing is not None and existing == ranges:
+        return existing
+    _RANGES[key] = ranges
+    return ranges
+
+
+def _category_states(made: Any, record: Streamed) -> None:
+    states = record.get("_stateNames") or {}
+    types = record.get("_types")
+    if states:
+        ordered = record.get("_insertionOrder") or sorted(states, key=lambda label: states[label])
+        for label in ordered:
+            made.defineType(str(label), int(states[label]))
+        made.setIndex(int(record.get("_currentIndex")))
+        return
+    items = types.get("items") if isinstance(types, Streamed) else types
+    for item in items or ():
+        if isinstance(item, Streamed):
+            made.defineType(_category_label(item.get("_label")), int(item.get("_value")))
+    current = record.get("_value")
+    if isinstance(current, Streamed):
+        made.setIndex(int(current.get("_value")))
+
+
 @maker("RooCategory")
 def _category(builder: Builder, record: Streamed) -> Any:
     from ..categories import RooCategory
 
-    if record.get("_rangesPointerForIO"):
-        raise _errors.unsupported_error(
-            "Reading workspace category named ranges is not implemented. "
-            "Use a category without named ranges instead of losing its range definitions."
-        )
     made = RooCategory(name_of(record), title_of(record))
-    states = record.get("_stateNames") or {}
-    types = record.get("_types")
-    if states:
-        ordered = record.get("_insertionOrder") or sorted(
-            states, key=lambda label: states[label]
-        )
-        for label in ordered:
-            made.defineType(str(label), int(states[label]))
-        made.setIndex(int(record.get("_currentIndex")))
-    elif isinstance(types, Streamed):
-        for item in types.get("items") or ():
-            if isinstance(item, Streamed):
-                made.defineType(_category_label(item.get("_label")), int(item.get("_value")))
-        current = record.get("_value")
-        if isinstance(current, Streamed):
-            made.setIndex(int(current.get("_value")))
+    _category_states(made, record)
+    props = record.get("RooCategorySharedProperties")
+    if isinstance(props, Streamed):
+        made._ranges = _legacy_shared(props)
+    elif record.get("_rangesPointerForIO") is not None:
+        ranges = _index_ranges(made, record.get("_rangesPointerForIO"))
+        made._ranges = _named_shared(name_of(record), ranges)
     return made

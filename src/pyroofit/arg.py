@@ -40,7 +40,14 @@ from .printing import (
 )
 from .showing import shown
 
-__all__ = ["Proxy", "RooAbsArg", "RooRealProxy", "graph_changed"]
+__all__ = [
+    "Proxy",
+    "RooAbsArg",
+    "RooCategoryProxy",
+    "RooRealProxy",
+    "RooTemplateProxy",
+    "graph_changed",
+]
 
 #: How many times any node's name or inputs have changed: what the cached walks are checked against.
 _GRAPH = [0]
@@ -204,6 +211,10 @@ class RooAbsArg(RooPrintable, Written):
         """Number this node as the latest made, and keep where it can be found while it lives."""
         self._serial = next(_SERIALS)
         _LIVE[self._serial] = self
+
+    def clearValueAndShapeDirty(self) -> None:
+        """``RooAbsArg::clearValueAndShapeDirty``: values here are always worked out fresh."""
+        return None
 
     def setWorkspace(self, ws: Any) -> None:
         """``setWorkspace``: remember the workspace that owns this node, as a weak link."""
@@ -964,6 +975,17 @@ class RooRealProxy:
     def __repr__(self) -> str:
         target = self._arg
         return f"<RooRealProxy {self._name}={target.GetName() if target is not None else None}>"
+
+
+class RooTemplateProxy(RooRealProxy):
+    """``RooTemplateProxy<T>``: the proxy spelling a hand-written C++ model uses."""
+
+    def __class_getitem__(cls, _arg: Any) -> type[RooTemplateProxy]:
+        return cls
+
+
+class RooCategoryProxy(RooTemplateProxy):
+    """``RooCategoryProxy``: ROOT's alias for ``RooTemplateProxy<RooAbsCategory>``."""
 
 
 def _proxy_value(value: Any) -> Any:

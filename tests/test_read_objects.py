@@ -239,6 +239,8 @@ def test_a_member_wise_container_other_than_roocattype_is_refused() -> None:
     [
         ("RooAbsArg", 6, ("_cacheList", "_eocache")),
         ("RooAbsCategory", 1, ("_types", "_value")),
+        ("RooAbsCategory", 2, ("_types", "_value")),
+        ("RooAbsCategory", 3, ("_treeVar",)),
         ("RooAbsPdf", 4, ("_normMgr",)),
         ("RooConstVar", 1, ("_value",)),
         ("RooDataHist", 4, ("_curSumW2", "_curVolume", "_realVars")),
@@ -247,6 +249,9 @@ def test_a_member_wise_container_other_than_roocattype_is_refused() -> None:
         ("RooRealSumPdf", 3, ("_haveLastCoef", "_normIntMgr")),
         ("RooSimultaneous", 2, ("_partIntMgr",)),
         ("RooVectorDataStore", 2, ("_curWgt", "_nEntries")),
+        ("RooVectorDataStore", 3, ("_curWgt", "_weights")),
+        ("RooVectorDataStore", 4, ("_curWgt", "_weights")),
+        ("RooVectorDataStore", 5, ("_weights",)),
         ("ParamHistFunc", 5, ("_binMap", "_ownedList")),
         ("RooStats::ModelConfig", 4, ("fRefWS", "fWSName")),
         ("RooStats::ModelConfig", 6, ("fRefWS", "fWSName")),
@@ -259,3 +264,61 @@ def test_older_layouts_allow_the_members_their_versions_retired(
     record.version = version
     record.m.update(dict.fromkeys(retired))
     members(record)
+
+
+def _category_type(label: str, value: int) -> Streamed:
+    made = Streamed("RooCatType")
+    made.m.update(_label=[ord(char) for char in label] + [0], _value=value)
+    return made
+
+
+def _category_with_ranges(name: str, shared: Streamed | None) -> Streamed:
+    record = Streamed("RooCategory")
+    tlist = Streamed("TList")
+    tlist.m.update(fName="evens", items=[_category_type("two", 1), _category_type("four", 3)])
+    linked = Streamed("RooLinkedList")
+    linked.m["items"] = [tlist]
+    props = Streamed("RooCategorySharedProperties")
+    props.m.update(RooSharedProperties=shared, _altRanges=linked)
+    record.m.update(
+        TNamed={"fName": name, "fTitle": name},
+        _stateNames={"one": 0, "two": 1, "three": 2, "four": 3},
+        _insertionOrder=["one", "two", "three", "four"],
+        _currentIndex=2,
+        RooCategorySharedProperties=props,
+    )
+    return record
+
+
+def test_a_legacy_category_prop_keeps_one_shared_range_map_by_uuid() -> None:
+    identity = Streamed("TUUID")
+    identity.m.update(fTimeLow=7, fTimeMid=0, fTimeHiAndVersion=0,
+                      fClockSeqHiAndReserved=0, fClockSeqLow=0, fNode=[1, 2, 3, 4, 5, 6])
+    shared = Streamed("RooSharedProperties")
+    shared.m["_uuid"] = identity
+    first = Builder().node(_category_with_ranges("cat", shared))
+    second = Builder().node(_category_with_ranges("other", shared))
+    assert first._ranges is second._ranges
+    assert first._ranges["evens"] == ["two", "four"]
+    first.addToRange("evens", "three")
+    assert second.isStateInRange("evens", "three")
+    assert second.hasRange("evens") and not second.hasRange("odds")
+
+
+def test_a_v3_category_reads_its_range_indices_and_shares_them_by_name() -> None:
+    def record() -> Streamed:
+        made = Streamed("RooCategory")
+        made.m.update(
+            TNamed={"fName": "cat", "fTitle": "cat"},
+            _stateNames={"one": 0, "two": 1},
+            _insertionOrder=["one", "two"],
+            _currentIndex=1,
+            _rangesPointerForIO={"odds": [1]},
+        )
+        return made
+
+    first = Builder().node(record())
+    second = Builder().node(record())
+    assert first._ranges is second._ranges
+    assert first._ranges == {"odds": ["two"]}
+    assert first.isStateInRange("odds", "two") and not first.isStateInRange("odds", "one")
