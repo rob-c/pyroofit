@@ -30,6 +30,37 @@ __all__ = ["fit_to", "nll_options"]
 _SAID_LIBRARY = [False]
 
 
+def _say_batch_fallback(
+    pdf: Any, data: Any, options: Commands, conditional: set[str]
+) -> None:
+    """The warning a batched integral whose value depends on another observable prints.
+
+    ROOT evaluates a conditional PDF's normalisation integral event by event and its batch
+    evaluator says that the node lacks the faster batch interface.  The warning is on the
+    ``FastEvaluations`` topic, which only a stream that adds it captures.
+    """
+    backend = str(options.get("EvalBackend", 0, "cpu")).lower()
+    if backend == "legacy" or not conditional or int(data.numEntries()) <= 1:
+        return
+    observed = {one.GetName() for one in pdf.getObservables(data)}
+    normalized = observed - conditional
+    if not normalized:
+        return
+    for node in pdf._walk():
+        if not node.InheritsFrom("RooAbsPdf"):
+            continue
+        deps = node.dependents()
+        if deps & conditional and deps & normalized:
+            log(
+                node,
+                INFO,
+                "FastEvaluations",
+                "The class RooRealIntegral does not implement the faster batch evaluation "
+                "interface. Consider requesting or implementing it to benefit from a speed up.",
+            )
+            return
+
+
 def _say_library(pdf: Any) -> None:
     """``using generic CPU library...``: said once, by the first fit whose messages are heard.
 
@@ -204,6 +235,7 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
     if add_coef_range:
         pdf.fixAddCoefRange(str(add_coef_range), False)
     conditional = {one.GetName() for one in as_list(options.get("ConditionalObservables", 0, ()))}
+    _say_batch_fallback(pdf, data, options, conditional)
     observables = [one for one in pdf.getObservables(data) if one.GetName() not in conditional]
     normalized = _normalized_name(pdf, observables, rng)
     observed = frozenset(one.GetName() for one in pdf.getObservables(data))

@@ -60,6 +60,7 @@ MODULES = {
     "pdfs.multipdf": ["RooMultiPdf", "RooMultiReal"],
     "pdfs.basic": ["RooBernstein", "RooChebychev", "RooExponential", "RooGaussian",
                    "RooPolynomial", "RooPowerSum", "RooUniform"],
+    "pdfs.parametricstep": ["RooParametricStepFunction"],
     "pdfs.chisquare": ["RooChiSquarePdf", "RooNonCentralChiSquare"],
     "pdfs.gamma": ["RooGamma"],
     "pdfs.bdecays": ["RooBCPEffDecay", "RooBCPGenDecay", "RooBDecay"],

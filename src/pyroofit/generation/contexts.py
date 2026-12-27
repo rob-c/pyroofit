@@ -299,7 +299,13 @@ class SumContext(Context):
 
     def __init__(self, pdf: Any, names: frozenset[str]) -> None:
         super().__init__(pdf, names)
-        self.parts = [context_for(component, names) for component in pdf.pdfs]
+        ordered = list(getattr(names, "order", names))
+        self.parts: list[tuple[Context | None, list[Any]]] = []
+        for component in pdf.pdfs:
+            known = component.dependents()
+            own = Asked(one for one in ordered if one in known)
+            missing = [self.pdf.variable(one) for one in ordered if one not in known]
+            self.parts.append((context_for(component, own) if own else None, missing))
 
     def event(self, remaining: int) -> dict[str, float]:
         shares = [
@@ -307,8 +313,13 @@ class SumContext(Context):
         ]
         draw = generator().Rndm()
         low = 0.0
-        for share, part in zip(shares, self.parts, strict=False):
+        for share, (part, missing) in zip(shares, self.parts, strict=False):
             if low < draw < low + share:
-                return part.event(remaining)
+                found = {} if part is None else part.event(remaining)
+                if missing:
+                    from .generate import _uniform
+
+                    found.update({one.GetName(): _uniform(one) for one in missing})
+                return found
             low += share
         return self.event(remaining)  # pragma: no cover - a draw exactly on a threshold: redrawn
