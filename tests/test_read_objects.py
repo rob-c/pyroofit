@@ -5,9 +5,12 @@ from __future__ import annotations
 import struct
 from typing import Any
 
+import pytest
+
+from pyroofit import errors as _errors
 from pyroofit.categories import RooCategory
 from pyroofit.collections import RooArgList, RooArgSet
-from pyroofit.io import collections, custom, variables  # noqa: F401 - registers the readers
+from pyroofit.io import collections, custom, models, variables  # noqa: F401 - readers
 from pyroofit.io.build import Builder
 from pyroofit.io.schema import members
 from pyroofit.io.stream import Reader, Streamed
@@ -100,6 +103,11 @@ class _Wire:
     def i32(self) -> int:
         return int(struct.unpack(">i", self.take(4))[0])
 
+    def _span(self, size: int) -> int:
+        start = self.pos
+        self.pos += size
+        return start
+
     def string(self) -> str:
         length = self.take(1)[0]
         if length == 255:
@@ -169,4 +177,85 @@ def test_an_older_model_config_may_carry_its_retired_workspace_members() -> None
     record = Streamed("RooStats::ModelConfig")
     record.version = 6
     record.m.update(fRefWS=None, fWSName="ws")
+    members(record)
+
+
+def test_a_rooargset_with_a_linked_list_reads_the_linked_members() -> None:
+    linked = Streamed("RooLinkedList")
+    linked.m["items"] = [_real_var("x", None)]
+    record = Streamed("RooArgSet")
+    record.m.update(_list=linked, _name="OldSet")
+    made = Builder().node(record)
+    assert made.names() == ["x"]
+
+
+def test_an_old_prod_pdf_reads_its_normalisation_sets_from_a_linked_list() -> None:
+    from pyroofit.pdfs.basic import RooUniform
+    from pyroofit.variables import RooRealVar
+
+    x = RooRealVar("x", "x", 0.0, 1.0)
+    pdf = RooUniform("u", "", x)
+    factors: list[Any] = [pdf]
+
+    class _Builder(Builder):
+        def listed(self, record: Streamed, member: str) -> list[Any]:
+            return factors
+
+    record = Streamed("RooProdPdf")
+    record.m.update(TNamed={"fName": "p", "fTitle": ""}, _pdfList=Streamed("RooListProxy"))
+    sets = Streamed("RooLinkedList")
+    nset = Streamed("RooArgSet")
+    nset.m["_list"] = []
+    sets.m["items"] = [nset]
+    record.m["_pdfNSetList"] = sets
+    made = _Builder().node(record)
+    assert made.GetName() == "p"
+    assert list(made.pdfs) == [pdf]
+
+
+def test_a_member_wise_vector_of_roocattype_reads_its_value_column() -> None:
+    body = struct.pack(">Hi", 8, 2)
+    body += struct.pack(">HII", 1, 0, 0) * 2
+    body += struct.pack(">ii", 0, 1)
+    body += b"\0" * (256 * 2)
+    made = Reader(_Wire(_record(0x400a, body)), {}).container("vector<RooCatType>")
+    assert made == [0, 1]
+
+
+def test_a_member_wise_vector_with_a_checksum_version_still_reads_its_values() -> None:
+    body = struct.pack(">HIi", 0, 0x1234, 1) + struct.pack(">HII", 1, 0, 0)
+    body += struct.pack(">i", 7) + b"\0" * 256
+    made = Reader(_Wire(_record(0x400a, body)), {}).container("vector<RooCatType>")
+    assert made == [7]
+
+
+def test_a_member_wise_container_other_than_roocattype_is_refused() -> None:
+    with pytest.raises(_errors.UnsupportedFeatureError, match="field by field"):
+        Reader(_Wire(_record(0x400a, b"")), {}).container("vector<int>")
+
+
+@pytest.mark.parametrize(
+    ("classname", "version", "retired"),
+    [
+        ("RooAbsArg", 6, ("_cacheList", "_eocache")),
+        ("RooAbsCategory", 1, ("_types", "_value")),
+        ("RooAbsPdf", 4, ("_normMgr",)),
+        ("RooConstVar", 1, ("_value",)),
+        ("RooDataHist", 4, ("_curSumW2", "_curVolume", "_realVars")),
+        ("RooProdPdf", 4, ("_cacheMgr",)),
+        ("RooProduct", 2, ("_cacheMgr",)),
+        ("RooRealSumPdf", 3, ("_haveLastCoef", "_normIntMgr")),
+        ("RooSimultaneous", 2, ("_partIntMgr",)),
+        ("RooVectorDataStore", 2, ("_curWgt", "_nEntries")),
+        ("ParamHistFunc", 5, ("_binMap", "_ownedList")),
+        ("RooStats::ModelConfig", 4, ("fRefWS", "fWSName")),
+        ("RooStats::ModelConfig", 6, ("fRefWS", "fWSName")),
+    ],
+)
+def test_older_layouts_allow_the_members_their_versions_retired(
+    classname: str, version: int, retired: tuple[str, ...]
+) -> None:
+    record = Streamed(classname)
+    record.version = version
+    record.m.update(dict.fromkeys(retired))
     members(record)

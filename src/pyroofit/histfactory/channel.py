@@ -16,7 +16,7 @@ from pyroofit.hooks import require
 from pyroofit.messages import DEBUG, ERROR, WARNING
 from pyroofit.printing import g
 
-from .model import Data, Sample, _hf, _histogram
+from .model import Data, Sample, _hf, _histogram, _Items
 from .shapes import StatErrorConfig
 from .systematics import Constraint, _write
 
@@ -29,16 +29,16 @@ class Channel:
     def __init__(self, Name: str = "", InputFile: str = "") -> None:
         self._name, self._file, self._path = str(Name), str(InputFile), ""
         self._data = Data()
-        self._additional: list[Data] = []
+        self._additional: list[Data] = _Items()
         self._stat_config = StatErrorConfig()
-        self._samples: list[Sample] = []
+        self._samples: list[Sample] = _Items()
 
     def __deepcopy__(self, memo: Any) -> Channel:
         made = copy.copy(self)
         made._data = copy.deepcopy(self._data, memo)
-        made._additional = [copy.deepcopy(one, memo) for one in self._additional]
+        made._additional = _Items(copy.deepcopy(one, memo) for one in self._additional)
         made._stat_config = copy.copy(self._stat_config)
-        made._samples = [copy.deepcopy(one, memo) for one in self._samples]
+        made._samples = _Items(copy.deepcopy(one, memo) for one in self._samples)
         return made
 
     def SetName(self, name: str) -> None:

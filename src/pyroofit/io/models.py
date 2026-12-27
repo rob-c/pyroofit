@@ -220,8 +220,11 @@ def _product_pdf(builder: Builder, record: Streamed) -> Any:
     from ..pdfs.prodpdf import RooProdPdf
 
     pdfs = builder.listed(record, "_pdfList")
+    nsets = record.get("_pdfNSetList")
+    if isinstance(nsets, Streamed):
+        nsets = nsets.get("items")
     factors: list[Any] = []
-    for pdf, nset in zip(pdfs, record.get("_pdfNSetList") or [None] * len(pdfs), strict=False):
+    for pdf, nset in zip(pdfs, nsets or [None] * len(pdfs), strict=False):
         members = builder.nodes(nset.get("_list")) if nset is not None else []
         if not members:
             factors.append([pdf])

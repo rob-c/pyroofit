@@ -15,7 +15,7 @@ from pyroofit.messages import ERROR, INFO, WARNING
 from pyroofit.printing import g
 
 from .channel import Channel
-from .model import _hf
+from .model import _hf, _Items
 from .shapes import Asimov, PreprocessFunction
 from .systematics import HistFactoryError, _write
 
@@ -28,23 +28,23 @@ class Measurement:
     def __init__(self, name: str = "", title: str = "") -> None:
         self._name, self._title = str(name), str(title)
         self._prefix = ""
-        self._poi: list[str] = []
+        self._poi: list[str] = _Items()
         self._lumi, self._lumi_rel_err = 1.0, 0.1
         self._bin_low, self._bin_high = 0, 1
-        self._channels: list[Channel] = []
-        self._constant: list[str] = []
+        self._channels: list[Channel] = _Items()
+        self._constant: list[str] = _Items()
         self._values: dict[str, float] = {}
-        self._functions: list[PreprocessFunction] = []
-        self._asimovs: list[Asimov] = []
+        self._functions: list[PreprocessFunction] = _Items()
+        self._asimovs: list[Asimov] = _Items()
         self._syst: dict[str, dict[str, float]] = {k: {} for k in ("gamma", "uniform", "lognorm",
                                                                      "none")}  # fmt: skip
 
     def __deepcopy__(self, memo: Any) -> Measurement:
         made = copy.copy(self)
-        made._channels = [copy.deepcopy(one, memo) for one in self._channels]
-        made._poi, made._constant = list(self._poi), list(self._constant)
+        made._channels = _Items(copy.deepcopy(one, memo) for one in self._channels)
+        made._poi, made._constant = _Items(self._poi), _Items(self._constant)
         made._values = dict(self._values)
-        made._functions, made._asimovs = list(self._functions), list(self._asimovs)
+        made._functions, made._asimovs = _Items(self._functions), _Items(self._asimovs)
         made._syst = {k: dict(v) for k, v in self._syst.items()}
         return made
 
@@ -113,13 +113,13 @@ class Measurement:
         self._functions.append(function)
 
     def SetFunctionObjects(self, functions: Any) -> None:
-        self._functions = list(functions)
+        self._functions = _Items(functions)
 
     def GetFunctionObjects(self) -> list[PreprocessFunction]:
         return self._functions
 
     def GetPreprocessFunctions(self) -> list[str]:
-        return [one.GetCommand() for one in self._functions]
+        return _Items(one.GetCommand() for one in self._functions)
 
     def GetAsimovDatasets(self) -> list[Asimov]:
         return self._asimovs
@@ -241,3 +241,9 @@ class Measurement:
         from .streamed import streamed
 
         return streamed(self, keylen)
+
+    def writeToFile(self, outputFile: Any) -> None:
+        """``Measurement::writeToFile``: the histograms and the measurement into ``outputFile``."""
+        from .output import write_measurement
+
+        write_measurement(self, outputFile)

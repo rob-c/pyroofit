@@ -41,8 +41,22 @@ def custom_fields(classname: str, version: int) -> set[str]:
 
 #: Members earlier versions of a layout wrote that the current layout dropped.
 RETIRED = {
+    ("RooAbsArg", 6): frozenset({"_cacheList", "_eocache"}),
     ("RooAbsArg", 7): frozenset({"_cacheList", "_eocache"}),
     ("RooAbsArg", 8): frozenset({"_eocache"}),
+    ("RooAbsCategory", 1): frozenset({"_types", "_value"}),
+    ("RooAbsPdf", 4): frozenset({"_normMgr"}),
+    ("RooConstVar", 1): frozenset({"_value"}),
+    ("RooDataHist", 4): frozenset({"_curSumW2", "_curVolume", "_curWeight", "_curWgtErrHi",
+                                     "_curWgtErrLo", "_realVars"}),
+    ("RooProdPdf", 4): frozenset({"_cacheMgr"}),
+    ("RooProduct", 2): frozenset({"_cacheMgr"}),
+    ("RooRealSumPdf", 3): frozenset({"_haveLastCoef", "_normIntMgr"}),
+    ("RooSimultaneous", 2): frozenset({"_partIntMgr"}),
+    ("RooVectorDataStore", 2): frozenset({"_curWgt", "_curWgtErr", "_curWgtErrHi", "_curWgtErrLo",
+                                             "_nCat", "_nEntries", "_nReal", "_nRealF"}),
+    ("ParamHistFunc", 5): frozenset({"_binMap", "_normIntMgr", "_ownedList"}),
+    ("RooStats::ModelConfig", 4): frozenset({"fRefWS", "fWSName"}),
     ("RooStats::ModelConfig", 6): frozenset({"fRefWS", "fWSName"}),
 }
 

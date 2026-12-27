@@ -222,7 +222,10 @@ class Reader:
         if version & MEMBER_WISE and args[0].startswith("pair<"):
             found: Any = self._fieldwise(*_template(args[0])[1])
         elif head in ("vector", "list", "deque", "set", "unordered_set", "multiset"):
-            found = self._elements(args[0], self.buf.u32(), version)
+            if version & MEMBER_WISE:
+                found = self._fieldwise_elements(args[0], version)
+            else:
+                found = self._elements(args[0], self.buf.u32(), version)
         elif head in ("map", "unordered_map", "multimap"):
             found = self._mapping(args[0], args[1], version)
         else:
@@ -230,6 +233,28 @@ class Reader:
                                           "this reader of RooFit's objects decodes")  # fmt: skip
         self.buf.resume(end)
         return found
+
+    def _fieldwise_elements(self, item: str, version: int) -> list[Any]:
+        """A member-wise vector of ``RooCatType``: its values, one int column per element.
+
+        ROOT writes the value class's version, how many elements there are, then each
+        member of the class for every element in turn.  ``RooCatType`` carries an inline
+        ``TObject`` (streamed once per element) beside its int ``_value`` and its
+        ``char[256]`` label columns.
+        """
+        if version & ~MEMBER_WISE < 8 or item != "RooCatType":
+            raise _errors.unsupported_error(
+                f"a container of {item} written field by field is not a shape this reader decodes"
+            )
+        class_version = self.buf.u16()
+        if class_version <= 0:
+            self.buf.u32()  # a class without a version writes its checksum instead
+        count = self.buf.i32()
+        for _ in range(count):
+            self.tobject()
+        values = self.numbers("i", count)
+        self.buf.take(256 * count)
+        return values
 
     def _elements(self, item: str, count: int, version: int) -> list[Any]:
         if item in NAMED:

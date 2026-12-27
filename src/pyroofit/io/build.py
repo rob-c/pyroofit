@@ -99,6 +99,8 @@ class Builder:
         return made
 
     def nodes(self, records: Any) -> list[Any]:
+        if isinstance(records, Streamed):  # an older collection held a RooLinkedList
+            records = records.get("items") or ()
         return [self.node(one) for one in records or ()]
 
     def proxy(self, record: Streamed, member: str) -> Any:

@@ -32,6 +32,25 @@ from .systematics import (
 __all__ = ["Data", "Sample"]
 
 
+class _Items(list[Any]):
+    """A ``std::vector`` of copies: the members a C++ caller asks of it."""
+
+    def size(self) -> int:
+        return len(self)
+
+    def empty(self) -> bool:
+        return not self
+
+    def front(self) -> Any:
+        return self[0]
+
+    def back(self) -> Any:
+        return self[-1]
+
+    def at(self, index: int) -> Any:
+        return self[index]
+
+
 def _address(hist: Any) -> str:
     """``os << pointer``: a histogram's address, ``0`` for none."""
     from pyroofit.printing import NULL_POINTER
@@ -108,14 +127,14 @@ class Sample:
         self._file, self._path = str(InputFile), str(HistoPath)
         self._channel = ""
         kinds = ("overall", "norm", "histosys", "histofactor", "shapesys", "shapefactor")
-        self._lists: dict[str, list[Any]] = {key: [] for key in kinds}
+        self._lists: dict[str, list[Any]] = {key: _Items() for key in kinds}
         self._stat = StatError()
         self._normalize_by_theory = bool(Name)
         self._hist: Any = None
 
     def __deepcopy__(self, memo: Any) -> Sample:
         made = copy.copy(self)
-        made._lists = {key: [copy.deepcopy(one, memo) for one in items]
+        made._lists = {key: _Items(copy.deepcopy(one, memo) for one in items)
                        for key, items in self._lists.items()}  # fmt: skip
         made._stat = copy.deepcopy(self._stat, memo)
         made._hist = _copied(self._hist)
