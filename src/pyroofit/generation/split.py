@@ -95,7 +95,7 @@ def _bin_counts(weights: Any, events: float, extended: bool, expected_data: bool
 
 
 def split_events(sim: Any, variables: list[Any], count: float, extended: bool, auto: bool,
-                 tag: str) -> Any:  # fmt: skip
+                 tag: str, expected_data: bool = False) -> Any:  # fmt: skip
     """``RooSimSplitGenContext::generate``: each state's events from its own context, joined."""
     from ..cmdargs import RooCmdArg
     from ..data.dataset import RooDataSet
@@ -107,8 +107,8 @@ def split_events(sim: Any, variables: list[Any], count: float, extended: bool, a
             "component.")  # fmt: skip
         return None
     channels = list(sim.channels.items())
-    states = [_one_state(pdf, variables, auto, tag) for _, pdf in channels]  # all set up first
-    wanted = _wanted(sim, channels, variables, count, extended)
+    states = [_one_state(pdf, variables, auto, tag, expected_data) for _, pdf in channels]
+    wanted = _wanted(sim, channels, variables, count, extended, expected_data)
     together = zip(channels, states, wanted, strict=False)
     parts = [(label, own, run(number, extended))
              for (label, _), (own, run), number in together]  # fmt: skip
@@ -116,8 +116,16 @@ def split_events(sim: Any, variables: list[Any], count: float, extended: bool, a
     data = RooDataSet("hmaster", "hmaster", variables,
                       *([RooCmdArg("WeightVar", "weight")] if weighted else []))  # fmt: skip
     for label, own, part in parts:
+        _define_state(data, sim.index, label)
         _add_state(data, part, variables, own, sim.index.GetName(), sim.index.lookupIndex(label))
     return data
+
+
+def _define_state(data: Any, index: Any, label: str) -> None:
+    """A state of the linked data map the index category lacks, defined and said as ROOT does."""
+    from ..data.slices import _define
+
+    _define(data, index, data.variable(index.GetName()), label)
 
 
 def _add_state(data: Any, part: Any, variables: list[Any], own: list[Any], index: str,
@@ -131,13 +139,15 @@ def _add_state(data: Any, part: Any, variables: list[Any], own: list[Any], index
 
 
 def _wanted(sim: Any, channels: list[Any], variables: list[Any], count: float,
-            extended: bool) -> list[float]:  # fmt: skip
+            extended: bool, expected_data: bool = False) -> list[float]:  # fmt: skip
     """Each state's events: its expected number, or ``count`` shared between them."""
     names = frozenset(one.GetName() for one in variables)
     expected = [pdf.expected(names) for _, pdf in channels]
     events = float(count) if count > 0 else sum(expected)
     log(None, INFO, "Generation", f"RooSimSplitGenContext::{sim.GetName()}:generate: will "
         f"generate {_g(events)} events")  # fmt: skip
+    if expected_data:
+        return expected
     return expected if extended else _shared(expected, events)
 
 
@@ -158,7 +168,8 @@ def _shared(expected: list[float], events: float) -> list[float]:
     return found
 
 
-def _one_state(pdf: Any, variables: list[Any], auto: bool, tag: str) -> Any:
+def _one_state(pdf: Any, variables: list[Any], auto: bool, tag: str,
+               expected_data: bool = False) -> Any:  # fmt: skip
     """One state's context, set up - the binned one where it is binned - as its variables and
     what draws its events, ``run(number, extended)``."""
     from .generate import Generator
@@ -166,7 +177,7 @@ def _one_state(pdf: Any, variables: list[Any], auto: bool, tag: str) -> Any:
     own = [one for one in variables if one.GetName() in pdf.dependents()]
     if auto_binned(pdf, frozenset(one.GetName() for one in own), auto, tag):
         _announce(pdf, own)
-        return own, lambda number, extended: _binned(pdf, own, number, extended)
+        return own, lambda number, extended: _binned(pdf, own, number, extended, expected_data)
     made = Generator(pdf, own)
 
     def run(number: float, extended: bool) -> Any:

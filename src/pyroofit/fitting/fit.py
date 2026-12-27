@@ -165,11 +165,11 @@ def _global_observables(
     return frozenset(params), {}
 
 
-def _fit_range_attributes(pdf: Any, data: Any, rng: Any) -> None:
+def _fit_range_attributes(pdf: Any, data: Any, rng: Any, split_range: bool = False) -> None:
     """``resetFitrangeAttributes``: ranges ``fit_nll_<pdf>_<data>`` of the fit's, for plotting
-    in."""
+    in. A split-range fit has no single range per observable, so ROOT adds none."""
     pdf.removeStringAttribute("fitrange")
-    if not rng:
+    if not rng or split_range:
         return
     base = f"fit_nll_{pdf.GetName()}_{data.GetName()}"
     parts = [one for one in str(rng).split(",") if one]
@@ -198,7 +198,8 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
     started = time.perf_counter()
     extended = _extended(pdf, options)
     rng = _range(options)
-    _fit_range_attributes(pdf, data, rng)
+    split_range = bool(options.get("SplitRange", 0, False))
+    _fit_range_attributes(pdf, data, rng, split_range)
     conditional = {one.GetName() for one in as_list(options.get("ConditionalObservables", 0, ()))}
     observables = [one for one in pdf.getObservables(data) if one.GetName() not in conditional]
     normalized = _normalized_name(pdf, observables, rng)
@@ -221,6 +222,7 @@ def nll_options(pdf: Any, data: Any, options: Commands) -> RooNLLVar:
         data,
         extended=extended,
         rng=rng,
+        split_range=split_range,
         conditional=options.get("ConditionalObservables", 0, ()),
         constraints=constraints,
         constrained=constrained,

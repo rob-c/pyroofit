@@ -604,6 +604,26 @@ class RooAbsArg(RooPrintable, Written):
 
     # -- copies -------------------------------------------------------------------
 
+    def treeNodeServerList(
+        self, nodes: Any = None, valueOnly: bool = False, recurse: bool = True
+    ) -> None:
+        """``treeNodeServerList``: append this node's server tree, each node once, to ``nodes``."""
+        from .graphviz import _nodes
+
+        if nodes is None:
+            return
+        found = _nodes(self)
+        if not recurse:
+            found = found[:1]
+        for one in found:
+            nodes.add(one)
+
+    def compileForNormSet(self, normSet: Any, ctx: Any = None) -> Any:
+        """``RooAbsArg::compileForNormSet``: a copy ready for the observables ``normSet``."""
+        from .normset import compileForNormSet
+
+        return compileForNormSet(self, normSet)
+
     def clone(self, newname: Any = None) -> Any:
         """A copy of this node sharing its inputs, as ``RooAbsArg::clone`` makes one."""
         made = copy.copy(self)

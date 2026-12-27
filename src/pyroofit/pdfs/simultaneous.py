@@ -85,6 +85,14 @@ class RooSimultaneous(RooAbsPdf):
     def getPdf(self, label: Any) -> Any:
         return self.channels.get(str(label))
 
+    def compileForNormSet(self, normSet: Any, ctx: Any = None) -> Any:
+        """``RooSimultaneous::compileForNormSet``: a clone with each channel compiled for
+        ``normSet`` while the index category stays one node of the graph."""
+        from ..normset import compileForNormSet
+
+        channels = {label: compileForNormSet(pdf, normSet) for label, pdf in self.channels.items()}
+        return RooSimultaneous(self.GetName(), self.GetTitle(), channels, self.index)
+
     def indexCat(self) -> Any:
         return self.index
 
@@ -153,7 +161,6 @@ class RooSimultaneous(RooAbsPdf):
     def selfNormalized(self) -> bool:
         return True
 
-
     def constraint_terms(
         self, observables: frozenset[str], params: list[Any], strip: bool
     ) -> list[Any]:
@@ -184,17 +191,49 @@ class RooSimultaneous(RooAbsPdf):
             with in_channel(label):
                 announce_parts(pdf, names & pdf.dependents(), rng)
 
+    def _in_category_range(self, rng: Any) -> set[int] | None:
+        """The channel indices a category range keeps, or ``None`` when it filters nothing.
+
+        ``RooCategory::isStateInRange``: a category with no ranges keeps every
+        channel; one with ranges keeps only the named range's states, and no state
+        at all when the name is not one of its ranges."""
+        ranges = getattr(self.index, "_ranges", None)
+        if not rng or not ranges:
+            return None
+        if not self.index.hasRange(str(rng)):
+            return set()
+        return {number for number in self.index.range_indices(str(rng)) if number >= 0}
+
     def channel_terms(self, nll: Any) -> float:
-        """The likelihood of each channel's events, and ``N log(channels)``, summed."""
+        """The likelihood of each channel's events, and ``N log(channels)``, summed.
+
+        The channel count is every channel the category range keeps - even one with
+        no events -, as ROOT's ``createSimultaneousStat`` counts its terms. With
+        ``SplitRange()`` each channel is normalised and its events selected in its
+        own range ``<range>_<label>``."""
+        from ..data.selection import component_range
+
         states = np.asarray(nll.columns[self.index.GetName()])
-        total = 0.0
-        count = len(self.channels)
-        for label, pdf in self.channels.items():
+        split = bool(getattr(nll, "split_range", False) and nll.rng)
+        split_keeps = nll._split_keeps if split else None
+        allowed = self._in_category_range(nll.rng)
+        included = [
+            (label, pdf)
+            for label, pdf in self.channels.items()
+            if allowed is None or self.index.lookupIndex(label) in allowed
+        ]
+        count = len(included)
+        selected = []
+        for label, pdf in included:
             keep = states == self.index.lookupIndex(label)
-            if not keep.any():
-                continue
-            total += nll.channel(pdf, keep, count if count > 1 else 0)
-        return total
+            if split_keeps is not None:
+                keep = keep & split_keeps[label]
+            if keep.any():
+                rng = component_range(nll.rng, True, label) if split else None
+                selected.append((pdf, keep, rng))
+        return sum(
+            nll.channel(pdf, keep, count if count > 1 else 0, rng) for pdf, keep, rng in selected
+        )
 
     # -- extended -----------------------------------------------------------------
 
@@ -268,43 +307,90 @@ class _Projection(RooAbsPdf):
         return total
 
 
+def _names_category(value: Any, index: Any) -> bool:
+    """Whether an ``Asymmetry`` option names the simultaneous's index category."""
+    name = value.GetName() if hasattr(value, "GetName") else str(value)
+    return name == index.GetName()
+
+
+def _slice_label(sliced: Any) -> str:
+    """The state a ``Slice(cat, label)`` or ``Slice({cat: label})`` option holds."""
+    first = sliced.value(0)
+    if isinstance(first, dict):
+        return str(next(iter(first.values())))
+    return str(sliced.value(1))
+
+
+def _projection_data(projection: Any) -> Any:
+    """The dataset a ``ProjWData`` option carries: its second argument, else its first."""
+    if projection.value(1) is not None:
+        return projection.value(1)
+    return projection.value(0)
+
+
+def _slice_count(sim: Any, data: Any, label: str) -> float:
+    """``projData->table(indexCat)->get(label)``: the weight sum of one state."""
+    column = np.asarray(data.column(sim.index.GetName()))
+    weights = np.asarray(data.weights(), dtype=np.float64)
+    return float(np.sum(weights[column == sim.index.lookupIndex(label)]))
+
+
 def plot_simultaneous(sim: Any, frame: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
     """``RooSimultaneous::plotOn``: with ``ProjWData``, the channels averaged as the data weigh
     them."""
-    from ..messages import INFO, log
+    from ..cmdargs import RooCmdArg
+    from ..messages import ERROR, INFO, log
     from ..plot.cmdlist import CmdList
-    from ..plot.pdfplot import pdf_plot
+    from ..plot.pdfplot import NUM_EVENT, pdf_plot
 
     cmds = CmdList.of(args, kwargs)
-    projection = cmds.find("ProjWData")
-    sliced = cmds.find("Slice")
-    if projection is None and sliced is None:
+    asymmetry = cmds.find("Asymmetry")
+    if asymmetry is not None and _names_category(asymmetry.value(0), sim.index):
         return pdf_plot(sim, frame, cmds)
-    data = (
-        projection.value(1)
-        if projection is not None and projection.value(1) is not None
-        else (projection.value(0) if projection is not None else None)
-    )
-    weights = _weights(sim, data, sliced)
-    if not (cmds.has("SelectCompSpec") or cmds.has("SelectCompSet")):
-        for _ in range(2):
-            log(
-                sim,
-                INFO,
-                "Plotting",
-                f"RooSimultaneous::plotOn({sim.GetName()}) plot on "
-                f"{frame.getPlotVar().GetName()} averages with data index category "
-                f"({sim.index.GetName()})",
+    projection = cmds.find("ProjWData")
+    if projection is None:
+        log(
+            sim,
+            ERROR,
+            "InputArguments",
+            f"RooSimultaneous::plotOn({sim.GetName()}) ERROR: must have a projection "
+            "dataset for index category",
+        )
+        return frame
+    data = _projection_data(projection)
+    sliced = cmds.find("Slice")
+    if sliced is not None:
+        label = _slice_label(sliced)
+        log(
+            sim,
+            INFO,
+            "Plotting",
+            f"RooSimultaneous::plotOn({sim.GetName()}) plot on "
+            f"{frame.getPlotVar().GetName()} represents a slice in the index category "
+            f"({sim.index.GetName()})",
+        )
+        if not cmds.has("Asymmetry"):
+            cmds.replace_or_add(
+                RooCmdArg("Normalization", _slice_count(sim, data, label), NUM_EVENT)
             )
+        return pdf_plot(sim.getPdf(label), frame, cmds)
+    weights = _weights(sim, data)
+    if not (cmds.has("SelectCompSpec") or cmds.has("SelectCompSet")):
+        log(
+            sim,
+            INFO,
+            "Plotting",
+            f"RooSimultaneous::plotOn({sim.GetName()}) plot on "
+            f"{frame.getPlotVar().GetName()} averages with data index category "
+            f"({sim.index.GetName()})",
+        )
     cmds.strip("ProjWData", "Slice")
     return pdf_plot(_Projection(sim, weights), frame, cmds)
 
 
-def _weights(sim: Any, data: Any, sliced: Any) -> dict[str, float]:
-    """Each channel's share: its events in the projection data - or one, for the slice chosen."""
+def _weights(sim: Any, data: Any) -> dict[str, float]:
+    """Each channel's share: its weight sum in the projection data over the total."""
     labels = sorted(sim.channels)
-    if sliced is not None:
-        return {str(sliced.value(1)): 1.0}
     column = data.column(sim.index.GetName())
     weights = data.weights()
     total = float(np.sum(weights))

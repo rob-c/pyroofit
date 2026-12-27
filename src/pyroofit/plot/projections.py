@@ -93,12 +93,34 @@ def _slice_set(pdf: Any, frame: Any, projected: list[str]) -> list[str]:
     return [one.GetName() for one in pdf.leaves() if one.GetName() in frame_vars - set(projected)]
 
 
+def _announce_unprojected_slices(
+    pdf: Any, frame: Any, options: Commands, function: str, held: set[str]
+) -> None:
+    """``RooAbsReal::plotOn``: a slice variable the projection never projected is said."""
+    if not (options.every("Slice") or options.every("SliceCat")):
+        return
+    names = [one.GetName() for one in frame.norm_vars or ()]
+    plot_var, deps = frame.getPlotVar().GetName(), pdf.dependents()
+    projected = {one for one in names if one != plot_var and one in deps}
+    for name in held:
+        if name not in projected:
+            log(
+                pdf,
+                INFO,
+                "Plotting",
+                f"RooAbsReal::{function}({pdf.GetName()}) slice variable {name} was not "
+                "projected anyway",
+            )
+
+
 def view(pdf: Any, frame: Any, options: Commands, function: str = "plotOn") -> View:
     """``makeProjectionSet`` and the rest of ``plotOn``'s preprocessing, with its messages."""
     made = View()
     made.range = options.get("ProjectionRange") or None
     made.data, made.binned, data_vars = _projection_data(options)
-    projected = _projected(pdf, frame, {category.GetName() for category, _ in sliced(options)})
+    held = {category.GetName() for category, _ in sliced(options)}
+    _announce_unprojected_slices(pdf, frame, options, function, held)
+    projected = _projected(pdf, frame, held)
     made.sliced = _slice_set(pdf, frame, projected)
     if made.sliced:
         log(

@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 from typing import Any, cast
 
-__all__ = ["Detail", "JSONNode", "JSONTree"]
+__all__ = ["CompileContext", "Detail", "JSONNode", "JSONTree"]
 
 
 class JSONNode:
@@ -258,12 +258,74 @@ def _node_of(value: Any) -> JSONNode:
     return made
 
 
+class CompileContext:
+    """``RooFit::Detail::CompileContext``: one compilation's replacement table and mode flags.
+
+    The engine compiles a model tree in one call, so the context chiefly carries the top-level
+    normalisation set and the likelihood mode flags ROOT's batch backend toggles around
+    compiling. :meth:`compile` and :meth:`compileServer` mirror ROOT's hooks.
+    """
+
+    def __init__(self, topLevelNormSet: Any) -> None:
+        self._topLevelNormSet = topLevelNormSet
+        self._clonedArgs: dict[int, Any] = {}
+        self._replacements: dict[int, Any] = {}
+        self._likelihoodMode = False
+        self._binnedLikelihoodMode = False
+        self._binWidthFuncFlag = False
+
+    def compile(self, arg: Any, owner: Any, normSet: Any) -> Any:
+        """``compile``: the compiled form of ``arg`` under the context's replacements."""
+        from .normset import compileForNormSet
+
+        return compileForNormSet(arg, normSet)
+
+    def compileServers(self, arg: Any, normSet: Any) -> None:
+        """``compileServers``: visit each server of ``arg`` in turn."""
+        for server in arg.servers():
+            self.compileServer(server, arg, normSet)
+
+    def compileServer(self, server: Any, arg: Any, normSet: Any) -> None:
+        """``compileServer``: compile one server, recording its replacement."""
+        self._replacements[id(server)] = self.compile(server, arg, normSet)
+
+    def markAsCompiled(self, arg: Any) -> None:
+        """``markAsCompiled``: record that ``arg`` has a compiled replacement."""
+        self._clonedArgs[id(arg)] = arg
+
+    def markSubtreeAsCompiled(self, arg: Any) -> None:
+        """``markSubtreeAsCompiled``: record every server in ``arg``'s subtree."""
+        from .graphviz import _nodes
+
+        for node in _nodes(arg):
+            self.markAsCompiled(node)
+
+    def setLikelihoodMode(self, flag: bool) -> None:
+        self._likelihoodMode = bool(flag)
+
+    def likelihoodMode(self) -> bool:
+        return self._likelihoodMode
+
+    def setBinnedLikelihoodMode(self, flag: bool) -> None:
+        self._binnedLikelihoodMode = bool(flag)
+
+    def binnedLikelihoodMode(self) -> bool:
+        return self._binnedLikelihoodMode
+
+    def setBinWidthFuncFlag(self, flag: bool) -> None:
+        self._binWidthFuncFlag = bool(flag)
+
+    def binWidthFuncFlag(self) -> bool:
+        return self._binWidthFuncFlag
+
+
 class Detail:
     """``RooFit::Detail``: the classes RooFit's own writers build a document with, and the
     function that makes a model ready for its observables (:mod:`.normset`)."""
 
     JSONNode = JSONNode
     JSONTree = JSONTree
+    CompileContext = CompileContext
 
     @staticmethod
     def compileForNormSet(arg: Any, normSet: Any) -> Any:

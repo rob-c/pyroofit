@@ -22,10 +22,21 @@ from .contexts import Asked, context_for
 __all__ = ["generate", "generate_binned", "parse"]
 
 
+def _is_prototype(value: Any) -> bool:
+    """Whether ``value`` is a dataset given as ``generate(vars, prototype)``'s second argument."""
+    from ..data.store import RooAbsData
+
+    return isinstance(value, RooAbsData)
+
+
 def parse(args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[list[Any], Any, Any]:
     """The variables, the number of events asked for (or ``None``), and the options."""
     positional = [a for a in args if not isinstance(a, RooCmdArg)]
-    options = commands([a for a in args if isinstance(a, RooCmdArg)], kwargs)
+    given = [a for a in args if isinstance(a, RooCmdArg)]
+    if len(positional) > 1 and _is_prototype(positional[1]):
+        given.append(RooCmdArg("ProtoData", positional[1]))
+        positional = [positional[0], *positional[2:]]
+    options = commands(given, kwargs)
     variables = as_list(positional[0]) if positional else []
     count = positional[1] if len(positional) > 1 else options.get("NumEvents")
     return variables, count, options
@@ -270,7 +281,7 @@ def _special(pdf: Any, variables: list[Any], count: Any, options: Any) -> Any:
     names = frozenset(one.GetName() for one in variables)
     events = _special_count(pdf, names, count, extended)
     if splits(pdf, names, auto, tag):
-        return lambda: split_events(pdf, variables, events, extended, auto, tag)
+        return lambda: split_events(pdf, variables, events, extended, auto, tag, expected_data)
     own = names & pdf.dependents()
     if auto_binned(pdf, own, auto, tag):
         observables = [one for one in variables if one.GetName() in own]

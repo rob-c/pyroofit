@@ -92,6 +92,7 @@ class RooNLLVar(RooAbsReal):
         *,
         extended: bool = False,
         rng: Any = None,
+        split_range: bool = False,
         conditional: Any = (),
         constraints: Any = (),
         constrained: Any = None,
@@ -107,6 +108,9 @@ class RooNLLVar(RooAbsReal):
         self.data = data
         self.extended = bool(extended)
         self.rng = rng or None
+        #: ``SplitRange()``: each simultaneous channel has its own range, ``<range>_<label>``.
+        self.split_range = bool(split_range)
+        self._split_keeps: dict[str, Any] | None = None
         self.constraints = [self._proxy("constraint", c) for c in as_list(constraints)]
         self._constrained_over = constrained
         self._global_values = dict(global_values or {})
@@ -172,11 +176,31 @@ class RooNLLVar(RooAbsReal):
         names = ",".join(one.GetName() for one in self.getParameters(self.data))
         return f"[ topNode={self._sum_name} paramSet=({names}) ]"
 
+    def _split_keeps_of(self, data: Any, keep: Any) -> dict[str, Any] | None:
+        """Each simultaneous channel's range mask, aligned with the rows ``keep`` keeps.
+
+        A split-range fit selects its events per channel, after ROOT split the data
+        by the index category - never with the unsuffixed range on the combined data."""
+        if not (
+            self.split_range and self.rng and getattr(self.pdf, "channel_terms", None) is not None
+        ):
+            return None
+        from ..data.selection import component_range
+
+        return {
+            label: data.mask(None, component_range(self.rng, True, label))[keep]
+            for label in self.pdf.channels
+        }
+
     def _attach(self, data: Any) -> None:
         """The events the likelihood sums: those in range, and weighing something - or all the
         bins, for a binned channel."""
         self.data = data
-        keep = data.mask(None, self.rng) & ((data.weights() != 0) | self.binned)
+        split = bool(
+            self.split_range and self.rng and getattr(self.pdf, "channel_terms", None) is not None
+        )
+        keep = data.mask(None, None if split else self.rng) & ((data.weights() != 0) | self.binned)
+        self._split_keeps = self._split_keeps_of(data, keep)
         self.columns = {k: v[keep] for k, v in data.columns().items()}
         self.w = data.weights()[keep]
         self._squares = data.weights_squared()[keep]
@@ -315,9 +339,9 @@ class RooNLLVar(RooAbsReal):
         total = channels(self) if channels is not None else self.channel(self.pdf, None)
         return total + self._constraint_sum() if self.constraints else total
 
-    def channel(self, pdf: Any, keep: Any, simulated: int = 0) -> float:
+    def channel(self, pdf: Any, keep: Any, simulated: int = 0, rng: Any = None) -> float:
         """``-sum w log p`` of the events ``keep`` selects - all, for ``None`` - and their Poisson
-        term."""
+        term. ``rng`` is the channel's own normalization range, or the likelihood's if none."""
         columns = self.columns if keep is None else {k: v[keep] for k, v in self.columns.items()}
         counted = self.counted if keep is None else self.counted[keep]
         binned = binned_part(pdf)
@@ -325,19 +349,29 @@ class RooNLLVar(RooAbsReal):
             return self._binned_channel(binned, columns, counted, simulated)
         given = self.w if keep is None else self.w[keep]
         nset = self.nset & pdf.dependents() if keep is not None else self.nset
-        return self._unbinned_channel(pdf, columns, (given, counted), nset, simulated)
+        return self._unbinned_channel(pdf, columns, (given, counted), nset, simulated, rng)
 
-    def _unbinned_channel(self, pdf: Any, columns: Any, counts: tuple[Any, Any],
-                          nset: frozenset[str], simulated: int) -> float:  # fmt: skip
+    def _unbinned_channel(
+        self,
+        pdf: Any,
+        columns: Any,
+        counts: tuple[Any, Any],
+        nset: frozenset[str],
+        simulated: int,
+        rng: Any = None,
+    ) -> float:
         """An unbinned channel: ``-sum w log p``, its Poisson term, ``N log(channels)``."""
         given, weights = counts
+        chosen = self.rng if rng is None else rng
         with kernels.likelihood():
-            probs = np.asarray(pdf.value(dict(columns), nset, self.rng), dtype=np.float64)
+            probs = np.asarray(pdf.value(dict(columns), nset, chosen), dtype=np.float64)
         total, badness = _log_terms(probs, weights, self._template(pdf, columns, given))
         self._log_top(pdf, probs, weights, nset)
         self._badness += badness
         if self.extended and pdf.canBeExtended():
-            total.total += self._extended_term(pdf, given, weights, nset)  # not onto the carry
+            total.total += self._extended_term(
+                pdf, given, weights, nset, chosen
+            )  # not onto the carry
         if simulated:
             total.add(float(math.fsum(weights.tolist())) * math.log(simulated))
         return total.total
@@ -358,11 +392,13 @@ class RooNLLVar(RooAbsReal):
             total.add(events * math.log(simulated))
         return total.total
 
-    def _extended_term(self, pdf: Any, given: Any, weights: Any, nset: frozenset[str]) -> float:
+    def _extended_term(
+        self, pdf: Any, given: Any, weights: Any, nset: frozenset[str], rng: Any = None
+    ) -> float:
         """The Poisson term, scaled by ``sum w^2 / sum w`` when the weights are squared."""
         sumw = math.fsum(given.tolist())
         sumw2 = math.fsum(weights.tolist()) if self._weight_squared else 0.0
-        expected = pdf.expected(nset, self.rng, fit=True)
+        expected = pdf.expected(nset, self.rng if rng is None else rng, fit=True)
         return float(pdf.extendedTerm(sumw, expected, sumw2, self.bin_offset))
 
     def _log_top(self, pdf: Any, probs: Any, weights: Any, nset: frozenset[str]) -> None:
@@ -401,6 +437,17 @@ class RooNLLVar(RooAbsReal):
         log(self, INFO, "Fitting", f"RooAddition::defaultErrorLevel({name}) "
             "Summation contains a RooNLLVar, using its error level")  # fmt: skip
         return 0.5
+
+    def value_leaves(self) -> list[Any]:
+        """The parameters the likelihood computes with - not the variables of its dataset.
+
+        ROOT's ``RooEvaluatorWrapper`` carries its parameters as a set of its own, so a
+        ``RooAddition`` around a likelihood sees only them, never the observables."""
+        return list(self.getParameters(None, True))
+
+    def _chosen_or_not(self) -> list[Any]:
+        """``value_leaves`` with the disconnected parameters kept, as its evaluator has them."""
+        return list(self.getParameters(None, False))
 
     def getParameters(
         self, observables: Any = None, stripDisconnected: Any = True, *rest: Any

@@ -12,12 +12,25 @@ from typing import Any
 
 import numpy as np
 
-__all__ = ["context_of", "in_range", "selected"]
+__all__ = ["component_range", "context_of", "in_range", "selected"]
 
 
 def context_of(data: Any) -> dict[str, Any]:
     """The dataset's columns as a context: each variable's name to its column."""
     return dict(data.columns())
+
+
+def component_range(range_name: Any, split_range: bool, label: str) -> str:
+    """``RooHelpers::getRangeNameForSimComponent``: a simultaneous channel's own range name.
+
+    With ``SplitRange()`` every token of ``range_name`` gains ``_<label>``, so a
+    simultaneous fit's ``Range("lo,hi")`` becomes ``"lo_A,hi_A"`` for channel
+    ``A``; without it every channel keeps the range name as given.
+    """
+    if not split_range or not range_name:
+        return str(range_name or "")
+    tokens = [token for token in str(range_name).split(",") if token]
+    return ",".join(f"{token}_{label}" for token in tokens)
 
 
 def in_range(data: Any, rng: Any, variables: Any = None) -> np.ndarray[Any, Any]:
