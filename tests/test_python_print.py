@@ -33,6 +33,34 @@ def test_a_result_of_roostats_is_shown_by_name_and_title() -> None:
     assert str(SamplingDistribution("sd", "sdt", [1.0, 2.0])) == "Name: sd Title: sdt"
 
 
+def test_the_numeric_integrator_categories_keep_roots_state_order() -> None:
+    config = RooNumIntConfig.defaultConfig()
+    sections = {section.GetName(): section for section in config._sections}
+    order = {
+        (section, name): sections[section].find(name)._insertion_order
+        for section, name in (
+            ("RooIntegrator1D", "sumRule"),
+            ("RooMCIntegrator", "genType"),
+            ("RooMCIntegrator", "verbose"),
+            ("RooAdaptiveGaussKronrodIntegrator1D", "method"),
+        )
+    }
+    assert order == {
+        ("RooIntegrator1D", "sumRule"): ["Trapezoid", "Midpoint"],
+        ("RooMCIntegrator", "genType"): ["QuasiRandom", "PseudoRandom"],
+        ("RooMCIntegrator", "verbose"): ["true", "false"],
+        ("RooAdaptiveGaussKronrodIntegrator1D", "method"): [
+            "WynnEpsilon",
+            "15Points",
+            "21Points",
+            "31Points",
+            "41Points",
+            "51Points",
+            "61Points",
+        ],
+    }
+
+
 def test_a_configuration_is_shown_by_its_class(space: RooWorkspace) -> None:
     assert str(RooNumIntConfig()) == (
         "Name: RooNumIntConfig Title: Numeric Integrator configuration"

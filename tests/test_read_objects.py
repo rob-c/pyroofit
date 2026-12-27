@@ -234,6 +234,11 @@ def test_a_member_wise_container_other_than_roocattype_is_refused() -> None:
         Reader(_Wire(_record(0x400a, b"")), {}).container("vector<int>")
 
 
+def test_an_unsupported_container_is_named_with_its_template_arguments() -> None:
+    with pytest.raises(_errors.UnsupportedFeatureError, match=r"pair<int,int> is not a container"):
+        Reader(_Wire(_record(1, b"")), {}).container("pair<int,int>")
+
+
 @pytest.mark.parametrize(
     ("classname", "version", "retired"),
     [

@@ -253,8 +253,9 @@ class Reader:
             return self._elements(args[0], self.buf.u32(), version)
         if head in ("map", "unordered_map", "multimap"):
             return self._mapping(args[0], args[1], version)
+        spelled = f"{head}<{','.join(args)}>" if args else head
         raise _errors.unsupported_error(
-            f"a member of type {head} is not a container this reader of RooFit's objects decodes"
+            f"a member of type {spelled} is not a container this reader of RooFit's objects decodes"
         )
 
     def _fieldwise_elements(self, item: str, version: int) -> list[Any]:

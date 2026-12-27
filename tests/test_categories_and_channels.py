@@ -193,9 +193,10 @@ def test_a_categorys_ranges_are_added_by_label_or_index_and_cleared() -> None:
     assert cat.isStateInRange("evens", "four")
     assert cat.isStateInRange("evens", 1)
     assert not cat.isStateInRange("evens", "one")
-    assert cat.hasRange("odds") and cat.hasRange("") and not cat.hasRange("none")
+    assert cat.hasRange("odds") and not cat.hasRange("") and not cat.hasRange("none")
     cat.setIndex(0)
-    assert cat.inRange("odds")
+    assert cat.inRange("odds") and not cat.inRange("") and not cat.inRange("none")
+    assert cat.inRange(None)
     cat.setRange("odds", "two")
     assert cat.range_indices("odds") == [1]
     cat.clearRange("odds")

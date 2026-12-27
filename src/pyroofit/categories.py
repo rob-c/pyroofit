@@ -364,7 +364,7 @@ class RooCategory(RooAbsCategory):
         return found
 
     def isStateInRange(self, rangeName: Any, state: Any) -> bool:
-        if not rangeName or not self._ranges:
+        if rangeName is None or not self._ranges:
             return True
         if str(rangeName) not in self._ranges:
             return False
@@ -376,7 +376,7 @@ class RooCategory(RooAbsCategory):
         return self.isStateInRange(name, self.getIndex())
 
     def hasRange(self, name: Any) -> bool:
-        return not name or str(name) in self._ranges
+        return name is not None and str(name) in self._ranges
 
     # -- as a dataset keeps it ----------------------------------------------------
 
