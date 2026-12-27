@@ -31,6 +31,19 @@ def _sum(factory: Any, name: str, args: list[str]) -> Any:
     return RooAddPdf(name, name, pdfs, coefs)
 
 
+def _asum(factory: Any, name: str, args: list[str]) -> Any:
+    """``ASUM::m(f1*a1, f2*a2, a3)``: a :class:`RooRealSumPdf` of amplitudes and coefficients."""
+    from .pdfs.realsum import RooRealSumPdf
+
+    funcs, coefs = [], []
+    for index, arg in enumerate(args):
+        parts = split(arg, "*")
+        if len(parts) == 2:
+            coefs.append(factory.build_arg(name, index, parts[0]))
+        funcs.append(factory.build_arg(name, index, parts[-1]))
+    return RooRealSumPdf(name, name, funcs, coefs, len(funcs) == len(coefs))
+
+
 def _prod(factory: Any, name: str, args: list[str]) -> Any:
     """``PROD::p(a, b|x)``: a :class:`RooProdPdf`, ``b|x`` conditional on ``x``."""
     from .cmdargs import RooCmdArg
@@ -133,6 +146,7 @@ def _refused(kind: str) -> Callable[[Any, str, list[str]], Any]:
 #: The operators by name.
 OPERATORS: dict[str, Callable[[Any, str, list[str]], Any]] = {
     "SUM": _sum,
+    "ASUM": _asum,
     "PROD": _prod,
     "EXPR": _formula("pdf"),
     "expr": _formula("function"),

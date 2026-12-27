@@ -523,6 +523,10 @@ class RooDataSet(RooAbsData):
 
         return _module("pd").DataFrame(self.to_numpy())
 
+    def Clone(self, name: Any = None) -> Any:
+        """``RooAbsData::Clone``: a copy of this dataset's events and weights, renamed if asked."""
+        return RooDataSet(self, name if name is not None else self.GetName())
+
     def binnedClone(self, name: Any = None, title: Any = None) -> Any:
         """``binnedClone``: these events binned in their variables' binnings."""
         from .datahist import RooDataHist
