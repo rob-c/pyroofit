@@ -106,6 +106,11 @@ def _number(value: float) -> str:
     return f"{value:g}"
 
 
+def _copied(items: Any) -> RooArgList:
+    """A fit result's own copy of a parameter list, as ROOT's copy constructor makes it."""
+    return RooArgList([one.clone(one.GetName()) for one in as_list(items)])
+
+
 def _ratio(left: float, right: float) -> float:
     """``(left - right) / right`` as C++ divides it, including a zero denominator."""
     if right != 0.0:
@@ -130,6 +135,8 @@ class RooFitResult(RooPrintable, Written):
         self._init = RooArgList()
         self._final = RooArgList()
         self._cov = np.zeros((0, 0))
+        self._corr: np.ndarray[Any, Any] | None = None
+        self._global_corr: np.ndarray[Any, Any] | None = None
         self._history: list[tuple[str, int]] = []
         self._show_global = False
 
@@ -146,6 +153,8 @@ class RooFitResult(RooPrintable, Written):
         self._fill_parameters(minimizer)
         external = minimizer.external_covariance
         self._cov = _floating_covariance(minimizer) if external is None else external.copy()
+        self._corr = None
+        self._global_corr = None
         self._history = list(minimizer.history)
 
     def _fill_parameters(self, minimizer: Any) -> None:
@@ -178,6 +187,30 @@ class RooFitResult(RooPrintable, Written):
 
     def setCovQual(self, quality: int) -> None:
         self._cov_qual = int(quality)
+
+    def setMinNLL(self, value: float) -> None:
+        """Set the minimum of the negative log-likelihood, as a reference result does."""
+        self._min_nll = float(value)
+
+    def setConstParList(self, items: Any) -> None:
+        """Replace the constant parameters by a copy of ``items``."""
+        self._const = _copied(items)
+
+    def setInitParList(self, items: Any) -> None:
+        """Replace the initial floating parameters by a copy of ``items``."""
+        self._init = _copied(items)
+
+    def setFinalParList(self, items: Any) -> None:
+        """Replace the final floating parameters by a copy of ``items``."""
+        self._final = _copied(items)
+
+    def fillCorrMatrix(self, global_cc: Any, corrs: Any, covs: Any) -> None:
+        """Install a fit's global correlations, correlation matrix and covariance matrix."""
+        self._global_corr = np.array(
+            getattr(global_cc, "values", global_cc), dtype=np.float64
+        )
+        self._corr = np.array(getattr(corrs, "values", corrs), dtype=np.float64)
+        self._cov = np.array(getattr(covs, "values", covs), dtype=np.float64)
 
     def minNll(self) -> float:
         return self._min_nll
@@ -409,6 +442,8 @@ class RooFitResult(RooPrintable, Written):
 
     def correlations(self) -> np.ndarray[Any, Any]:
         """The correlation coefficients, asking for which shows nothing more when printed."""
+        if self._corr is not None:
+            return self._corr
         variances = np.diag(self._cov)
         products = np.outer(variances, variances)
         found = np.zeros_like(self._cov)
@@ -417,6 +452,8 @@ class RooFitResult(RooPrintable, Written):
 
     def global_correlations(self) -> np.ndarray[Any, Any]:
         """Each parameter's correlation with the best combination of the others."""
+        if self._global_corr is not None:
+            return self._global_corr
         return _global_cc(self._cov)
 
     def correlationHist(self, name: Any = "correlation_matrix") -> Any:
@@ -461,7 +498,7 @@ class RooFitResult(RooPrintable, Written):
 
     def globalCorr(self, par: Any = None) -> Any:
         self._show_global = True
-        values = _global_cc(self._cov)
+        values = self.global_correlations()
         if par is None:
             return RooArgList(
                 [
